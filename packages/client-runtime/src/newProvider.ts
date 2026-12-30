@@ -105,21 +105,7 @@ export const NEW_PROVIDER_DEFINITIONS: ReadonlyArray<ProviderClientDefinition> =
 const ACP_AGENT_KEY = "acp";
 const ACP_MANUAL_KEY = "acp-manual";
 
-const ACP_OPTIONS: ReadonlyArray<NewProviderOption> = [
-  {
-    key: ACP_AGENT_KEY,
-    driverKind: ProviderDriverKind.make(ACP_REGISTRY_DRIVER),
-    label: msg("ACP Registry"),
-    searches: true,
-    note: msg("Search agents that speak the Agent Client Protocol"),
-  },
-  {
-    key: ACP_MANUAL_KEY,
-    driverKind: ProviderDriverKind.make(ACP_REGISTRY_DRIVER),
-    label: msg("Enter manually"),
-    note: msg("A registry ID, or a command on the environment"),
-  },
-];
+const ACP_OPTIONS: ReadonlyArray<NewProviderOption> = [];
 
 /** What the user chose for a provider that isn't added yet. */
 export interface NewProviderDraft {

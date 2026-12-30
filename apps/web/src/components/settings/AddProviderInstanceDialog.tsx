@@ -67,7 +67,8 @@ import { SettingsRow } from "./settingsLayout";
 
 const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
 const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-const ACP_DEFINITION = providerClients.get(ACP_DRIVER_KIND)!;
+const ACP_DEFINITION =
+  providerClients.get(ACP_DRIVER_KIND) ?? providerClients.get(CODEX_DRIVER_KIND)!;
 const PROVIDER_OPTIONS = [
   ...NEW_PROVIDER_DEFINITIONS.filter((option) => option.featured !== false),
   ...NEW_PROVIDER_DEFINITIONS.filter((option) => option.featured === false),
@@ -77,7 +78,11 @@ const PROVIDER_OPTIONS = [
 const pickAcpFields = (...keys: ReadonlyArray<string>) => ({
   driverKind: ACP_DRIVER_KIND,
   settingsSchema: Schema.Struct(
-    Object.fromEntries(keys.map((key) => [key, ACP_DEFINITION.settingsSchema.fields[key]!])),
+    Object.fromEntries(
+      keys
+        .filter((key) => key in ACP_DEFINITION.settingsSchema.fields)
+        .map((key) => [key, ACP_DEFINITION.settingsSchema.fields[key]!]),
+    ),
   ),
 });
 const ACP_COMMAND_FORM = pickAcpFields("commandPath");
@@ -303,7 +308,7 @@ export function AddProviderInstanceDialog({
   const options = PROVIDER_OPTIONS.filter((option) =>
     isManagedDriverAllowed(managedPolicy, option.driverKind),
   );
-  const agentsAllowed = isManagedDriverAllowed(managedPolicy, ACP_DRIVER_KIND);
+  const agentsAllowed = false;
   const addedDrivers = new Set<string>(
     deriveProviderInstanceRows(settings, serverProviders).map((row) => row.driver),
   );
