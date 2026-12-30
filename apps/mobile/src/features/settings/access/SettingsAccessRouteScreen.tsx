@@ -40,6 +40,7 @@ import {
 } from "../../../components/EnvironmentMachineSymbol";
 import { PermissionTable } from "./PermissionTable";
 import { AccessSettingsSection } from "./AccessSettings";
+import { TailscaleAccessSection } from "./TailscaleAccessSection";
 import {
   CLIENT_ICONS,
   confirmRevokeOthers,
@@ -100,6 +101,7 @@ export function SettingsAccessRouteScreen({
           <UnreadAccess environments={environments} />
           <Clients {...access} />
           <SharedThreadsSection environments={environments} />
+          <TailscaleAccessSection environments={online} />
           <AccessSettingsSection environments={online}>
             <ListRow
               icon="person.crop.circle"

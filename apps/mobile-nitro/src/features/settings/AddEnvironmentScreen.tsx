@@ -8,6 +8,7 @@ import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
+import { CLOUD_CONNECT_ENABLED } from "../../cloud/config.ts";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { t3Platform } from "../../platform/native.ts";
 import type { SettingsRoutes } from "../../routes.ts";
@@ -15,6 +16,7 @@ import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
 import {
   connectExpectedPairingUrl,
   connectPairingUrl,
+  connectTailscale,
   environmentPresentations,
 } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -67,7 +69,8 @@ export function AddEnvironmentScreen() {
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const loaded = useAtomValue(cloudAccountLoadedAtom);
   const routeFor = params?.routeFor;
-  const showSignIn = !signedIn && params?.mode !== "direct" && routeFor === undefined;
+  const showSignIn =
+    CLOUD_CONNECT_ENABLED && !signedIn && params?.mode !== "direct" && routeFor === undefined;
   const signInFirst = showSignIn && !linkedPairingUrl;
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
   const [scannerPaused, setScannerPaused] = useState(signInFirst);
@@ -144,14 +147,19 @@ export function AddEnvironmentScreen() {
     dismissKeyboard();
     setConnecting(true);
     setError(null);
-    const pairingUrl = buildPairingUrl(host, code);
+    const trimmedCode = code.trim();
     const paired =
-      routeFor === undefined
-        ? runAtomCommand(appAtomRegistry, connectPairingUrl, pairingUrl)
-        : runAtomCommand(appAtomRegistry, connectExpectedPairingUrl, {
-            pairingUrl,
-            expectedEnvironmentId: routeFor,
-          });
+      trimmedCode.length === 0
+        ? runAtomCommand(appAtomRegistry, connectTailscale, {
+            host,
+            ...(routeFor === undefined ? {} : { expectedEnvironmentId: routeFor }),
+          })
+        : routeFor === undefined
+          ? runAtomCommand(appAtomRegistry, connectPairingUrl, buildPairingUrl(host, code))
+          : runAtomCommand(appAtomRegistry, connectExpectedPairingUrl, {
+              pairingUrl: buildPairingUrl(host, code),
+              expectedEnvironmentId: routeFor,
+            });
     void paired.then((result) => {
       if (!mountedRef.current) return;
       setConnecting(false);
@@ -308,7 +316,7 @@ export function AddEnvironmentScreen() {
             <FieldRow
               key={`code:${fieldsKey}`}
               label={m(msg({ context: "pairing code field" })`Code`)}
-              placeholder={m(msg("Pairing code"))}
+              placeholder={m(msg("Optional over Tailscale"))}
               defaultValue={code}
               onChange={onCodeChange}
             />
@@ -323,13 +331,15 @@ export function AddEnvironmentScreen() {
             {error ??
               m(
                 msg(
-                  "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
+                  "Enter a Tailscale IP or MagicDNS name with no code for your own Tailscale devices, or enter a pairing code for LAN/manual hosts.",
                 ),
               )}
           </Text>
         </View>
 
-        {signedIn && routeFor === undefined ? <T3ConnectSection key="connect" /> : null}
+        {CLOUD_CONNECT_ENABLED && signedIn && routeFor === undefined ? (
+          <T3ConnectSection key="connect" />
+        ) : null}
         {!signInFirst ? signIn : null}
       </ScrollPage>
     </View>

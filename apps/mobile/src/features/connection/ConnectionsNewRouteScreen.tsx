@@ -1,4 +1,5 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useMessages, T, useGT } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
 import { ListRow } from "../../components/ui/ListRow";
@@ -26,6 +27,8 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
+import { connectTailscale as connectTailscaleAtom } from "../../connection/onboarding";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
@@ -96,6 +99,7 @@ function PairingForm({
   const gt = useGT();
   const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
     useRemoteConnections();
+  const connectTailscale = useAtomCommand(connectTailscaleAtom, { reportFailure: false });
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
@@ -205,10 +209,41 @@ function PairingForm({
   };
 
   const handleSubmit = async () => {
-    const pairingUrl = buildPairingUrl(hostInput, codeInput);
     setOwnAttempt(true);
     setSubmitError(null);
     setIsSubmitting(true);
+
+    // When no pairing code is entered, authenticate directly over Tailscale (`tailscale whois`).
+    if (codeInput.trim().length === 0) {
+      const result = await connectTailscale({
+        host: hostInput,
+        ...(routeFor ? { expectedEnvironmentId: routeFor } : {}),
+      });
+      if (!mountedRef.current) return;
+      setIsSubmitting(false);
+      const ok = result._tag === "Success";
+      if (!ok) {
+        const err = squashAtomCommandFailure(result);
+        setSubmitError(
+          errorDisplayMessage(err, m) ??
+            (err instanceof Error ? err.message : gt`Could not connect over Tailscale.`),
+        );
+      }
+      if (!navigation.isFocused()) return;
+      void Haptics.notificationAsync(
+        ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error,
+      );
+      if (ok) {
+        if (!navigation.canGoBack()) {
+          navigation.dispatch(StackActions.replace("Home"));
+        } else {
+          leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
+        }
+      }
+      return;
+    }
+
+    const pairingUrl = buildPairingUrl(hostInput, codeInput);
     onChangeConnectionPairingUrl(pairingUrl);
     const outcome = await onConnectPress(pairingUrl, routeFor);
     if (!mountedRef.current) return;

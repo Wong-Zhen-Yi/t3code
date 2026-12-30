@@ -47,6 +47,7 @@ import { SettingsPage } from "./controls.tsx";
 import { runEnvironmentAction, useEnvironmentAccess } from "./environmentActions.ts";
 import { toneColor } from "./EnvironmentHeader.tsx";
 import { phaseColor } from "./environmentStatus.ts";
+import { TailscaleDiscoveredSection } from "./TailscaleDiscoveredSection.tsx";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection.tsx";
 
 /** apps/mobile's Environments page: every machine once, pinned ones first. */
@@ -120,6 +121,14 @@ export function EnvironmentsScreen() {
             {others.map(row)}
           </GroupedSection>
         )}
+        <TailscaleDiscoveredSection
+          key="tailscale"
+          discoveryEnvironmentId={
+            presentations.find((p) => p.connection.phase === "connected")?.entry.target
+              .environmentId ?? null
+          }
+          savedEnvironmentIds={new Set(presentations.map((p) => p.entry.target.environmentId))}
+        />
         {signedIn ? <AccountSection key="account" /> : null}
         {catalog.entries.size < 2 ? null : (
           <GroupedSection

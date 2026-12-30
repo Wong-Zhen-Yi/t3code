@@ -164,6 +164,10 @@ export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boole
   }
 }
 
+export function isCloudConnectEnabled(): boolean {
+  return import.meta.env.VITE_T3CODE_ENABLE_LEGACY_CLOUD_CONNECT === "1" && hasCloudPublicConfig();
+}
+
 export function resolveRelayClerkTokenOptions() {
   const { clerkJwtTemplate } = resolveCloudPublicConfig();
   if (!clerkJwtTemplate) {

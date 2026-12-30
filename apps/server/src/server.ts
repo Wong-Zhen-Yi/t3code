@@ -205,6 +205,9 @@ import * as HealthTelemetry from "./telemetry/HealthTelemetry.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as PrivateNetworkListener from "./environment/PrivateNetworkListener.ts";
+import * as TailscaleAccessService from "./tailscale/TailscaleAccessService.ts";
+import * as TailscaleHttp from "./tailscale/http.ts";
+import * as TailscaleTrustStore from "./tailscale/TailscaleTrustStore.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
@@ -989,6 +992,20 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
   ),
 );
 
+const layerDirectEndpoints = DirectEndpoints.layer.pipe(
+  Layer.provide(layerServerEnvironment),
+  Layer.provide(layerServerSettings),
+  Layer.provide(layerCloudManagedEndpointRuntime.pipe(Layer.provide(ManagedPolicy.layer))),
+);
+
+const layerTailscaleAccess = TailscaleAccessService.layer.pipe(
+  Layer.provide(TailscaleTrustStore.layer),
+  Layer.provide(layerDirectEndpoints),
+  Layer.provide(layerAuth),
+  Layer.provide(layerServerEnvironment),
+  Layer.provide(layerServerSettings),
+);
+
 const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(layerUsage),
   Layer.provideMerge(layerBackground),
@@ -1017,12 +1034,8 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   ),
   Layer.provideMerge(layerExternalLauncher),
   Layer.provideMerge(RemoteOpenTargets.layer.pipe(Layer.provide(ProcessRunner.layer))),
-  Layer.provideMerge(
-    DirectEndpoints.layer.pipe(
-      Layer.provide(layerServerEnvironment),
-      Layer.provide(layerCloudManagedEndpointRuntime.pipe(Layer.provide(ManagedPolicy.layer))),
-    ),
-  ),
+  Layer.provideMerge(layerDirectEndpoints),
+  Layer.provideMerge(layerTailscaleAccess),
   Layer.provideMerge(ServerLifecycleEvents.layer),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
@@ -1045,6 +1058,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(McpOAuthHttp.layer.pipe(Layer.provide(McpOAuth.layer))),
       Layer.provide(PeerClientPairingHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
       Layer.provide(CloudHttp.layer),
+      Layer.provide(TailscaleHttp.layer),
       Layer.provide(OrchestrationHttp.layer),
       Layer.provide(PullRequestHttp.layer),
       Layer.provide(PreviewHttp.layer.pipe(Layer.provide(ThreadBrowser.layer))),

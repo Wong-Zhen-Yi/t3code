@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
-import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { ChevronsLeftRightEllipsisIcon, NetworkIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -44,6 +44,7 @@ import { environmentCatalog } from "~/connection/catalog";
 import {
   connectPairing as connectPairingAtom,
   connectSshEnvironment as connectSshEnvironmentAtom,
+  connectTailscale as connectTailscaleAtom,
 } from "~/connection/onboarding";
 import { useEnvironmentQuery } from "~/state/query";
 import { desktopSshHostsStateAtom, filterDiscoveredSshHosts } from "~/state/desktopSshHosts";
@@ -95,6 +96,7 @@ export function AddEnvironmentDialog({
   const desktopBridge = window.desktopBridge;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
+  const connectTailscale = useAtomCommand(connectTailscaleAtom, { reportFailure: false });
   const connectSshEnvironment = useAtomCommand(connectSshEnvironmentAtom, {
     reportFailure: false,
   });
@@ -119,7 +121,10 @@ export function AddEnvironmentDialog({
     }
     return keys;
   })();
-  const [savedBackendMode, setSavedBackendMode] = useState<"remote" | "ssh">("remote");
+  const [savedBackendMode, setSavedBackendMode] = useState<"tailscale" | "remote" | "ssh">(
+    prefill ? "remote" : "tailscale",
+  );
+  const [savedTailscaleHost, setSavedTailscaleHost] = useState("");
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
   const [savedBackendSshHost, setSavedBackendSshHost] = useState("");
@@ -161,7 +166,8 @@ export function AddEnvironmentDialog({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       savedBackendSessionRef.current += 1;
-      setSavedBackendMode("remote");
+      setSavedBackendMode(prefill ? "remote" : "tailscale");
+      setSavedTailscaleHost("");
       setSavedBackendHost(prefill?.host ?? "");
       setSavedBackendPairingCode("");
       setSavedBackendSshHost("");
@@ -204,6 +210,56 @@ export function AddEnvironmentDialog({
   };
 
   const handleAddSavedBackend = async () => {
+    if (savedBackendMode === "tailscale") {
+      setIsAddingSavedBackend(true);
+      onErrorChange(null);
+      const session = savedBackendSessionRef.current;
+      const expected = routeTarget ?? prefill;
+      const result = await connectTailscale({
+        host: savedTailscaleHost,
+        ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
+      });
+      if (result._tag === "Failure") {
+        if (!isAtomCommandInterrupted(result)) {
+          const err = squashAtomCommandFailure(result);
+          const message =
+            err instanceof Error
+              ? (thrownErrorMessage(err, m) ?? err.message)
+              : gt`Failed to connect over Tailscale.`;
+          onErrorChange(message);
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: gt`Could not connect over Tailscale`,
+              description: message,
+            }),
+          );
+        }
+        setIsAddingSavedBackend(false);
+        return;
+      }
+      if (session !== savedBackendSessionRef.current) {
+        setIsAddingSavedBackend(false);
+        return;
+      }
+      handleOpenChange(false);
+      toastManager.add(
+        routeTarget
+          ? {
+              type: "success",
+              title: gt`Tailscale route added`,
+              description: gt`${{ environment: routeTarget.label }} can now be reached over Tailscale and LAN.`,
+            }
+          : {
+              type: "success",
+              title: gt`Connected over Tailscale`,
+              description: gt`The environment is saved and will upgrade to LAN automatically when nearby.`,
+            },
+      );
+      setIsAddingSavedBackend(false);
+      return;
+    }
+
     if (savedBackendMode === "ssh") {
       let target: DesktopSshEnvironmentTarget;
       try {
@@ -388,7 +444,7 @@ export function AddEnvironmentDialog({
     if (!fillFromPairingUrl(value)) setSavedBackendPairingCode(value);
   };
   const renderConnectionModeCard = (input: {
-    readonly mode: "remote" | "ssh";
+    readonly mode: "tailscale" | "remote" | "ssh";
     readonly title: string;
     readonly description: string;
     readonly icon?: ReactNode;
@@ -505,6 +561,52 @@ export function AddEnvironmentDialog({
       description: gt`${{ environment: routeTarget.label }} falls back to T3 Connect when its other routes are unreachable.`,
     });
   };
+  const renderTailscaleModeBody = () => (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-foreground">
+            <T>Tailscale IP or MagicDNS name</T>
+          </span>
+          <Input
+            dir="ltr"
+            value={savedTailscaleHost}
+            onChange={(event) => setSavedTailscaleHost(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && savedTailscaleHost.trim().length > 0) {
+                event.preventDefault();
+                void handleAddSavedBackend();
+              }
+            }}
+            placeholder={gt`100.64.0.10 or devbox.tail1234.ts.net`}
+            disabled={isAddingSavedBackend}
+            spellCheck={false}
+          />
+        </label>
+        <p className="text-2xs text-muted-foreground">
+          <T>
+            No pairing code needed between untagged devices signed into the same Tailscale account.
+            Upgrades to direct LAN automatically when on the same Wi-Fi/Ethernet.
+          </T>
+        </p>
+      </div>
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      <Button
+        variant="outline"
+        className="w-full"
+        disabled={isAddingSavedBackend || savedTailscaleHost.trim().length === 0}
+        onClick={() => void handleAddSavedBackend()}
+      >
+        <PlusIcon className="size-3.5" />
+        {isAddingSavedBackend
+          ? gt`Connecting…`
+          : routeTarget
+            ? gt`Add Tailscale route`
+            : gt`Connect over Tailscale`}
+      </Button>
+    </div>
+  );
+
   const renderRemoteModeBody = () => (
     <div className="space-y-4">
       {relayRouteOffer !== null ? (
@@ -708,7 +810,13 @@ export function AddEnvironmentDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={cn("grid gap-3", desktopBridge ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+              {renderConnectionModeCard({
+                mode: "tailscale",
+                title: gt`Tailscale`,
+                description: gt`Connect to your own Tailscale device with no pairing code.`,
+                icon: <NetworkIcon aria-hidden className="size-4" />,
+              })}
               {renderConnectionModeCard({
                 mode: "remote",
                 title: gt`Remote link`,
@@ -725,7 +833,11 @@ export function AddEnvironmentDialog({
                 : null}
             </div>
             <AnimatedHeight>
-              {savedBackendMode === "ssh" ? renderSshFields() : renderRemoteModeBody()}
+              {savedBackendMode === "tailscale"
+                ? renderTailscaleModeBody()
+                : savedBackendMode === "ssh"
+                  ? renderSshFields()
+                  : renderRemoteModeBody()}
             </AnimatedHeight>
           </div>
         </DialogPanel>

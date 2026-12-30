@@ -31,6 +31,7 @@ import {
 
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as PrivateNetworkListener from "./PrivateNetworkListener.ts";
 import * as ServerEnvironment from "./ServerEnvironment.ts";
 import { isLinuxVirtualMachine } from "./ServerEnvironmentMachine.ts";
@@ -199,6 +200,9 @@ export const make = Effect.gen(function* () {
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
   const listener = yield* PrivateNetworkListener.PrivateNetworkListener;
   const endpointRuntime = yield* ManagedEndpointRuntime.CloudManagedEndpointRuntime;
+  const serverSettingsOption = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const managePrivateNetworkOnLoopback =
+    config.loopbackByDefault === true || (config.mode === "desktop" && isLoopbackHost(config.host));
   // Only a listener nobody asked for checks once whether it runs in a cloud. Not every provider
   // serves metadata, so one that T3 Connect opens stays off the LAN of any virtual machine; `--lan`
   // opens it at home.
@@ -253,19 +257,28 @@ export const make = Effect.gen(function* () {
       : (latestBoundCapture = { seq: captureSeq, endpoints: bound }).endpoints;
   });
 
-  // The tunnel already publishes this whole server behind the same sign-in, so a device on a
-  // shared network may skip it. Each read follows the machine's current addresses.
+  // Open the private-network listener (LAN + Tailscale) whenever Tailscale access or the managed
+  // tunnel wants it, so same-user Tailscale devices and direct LAN routes reach this server.
   let tunnelWanted = false;
+  let tailscaleAccessWanted = Option.isSome(serverSettingsOption)
+    ? yield* serverSettingsOption.value.getSettings.pipe(
+        Effect.map((settings) => settings.tailscaleAccessEnabled),
+        Effect.orElseSucceed(() => true),
+      )
+    : false;
   const changes = yield* PubSub.sliding<void>(1);
   const connectLock = yield* Semaphore.make(1);
   const resolveConnectOnly = Effect.gen(function* () {
-    const endpoints = tunnelWanted ? yield* resolveBound("0.0.0.0") : [];
+    const endpoints = tunnelWanted || tailscaleAccessWanted ? yield* resolveBound("0.0.0.0") : [];
     const listening = yield* listener.listen(
       endpoints.map((endpoint) => new URL(endpoint.httpBaseUrl).hostname),
     );
     return endpoints.filter((endpoint) => listening.has(new URL(endpoint.httpBaseUrl).hostname));
   }).pipe(connectLock.withPermits(1));
-  if (config.loopbackByDefault) {
+  if (managePrivateNetworkOnLoopback) {
+    if (tailscaleAccessWanted) {
+      yield* resolveConnectOnly.pipe(Effect.forkScoped);
+    }
     yield* endpointRuntime.tunnelWanted.pipe(
       Stream.runForEach((wanted) => {
         const changed = tunnelWanted !== wanted;
@@ -276,10 +289,23 @@ export const make = Effect.gen(function* () {
       }),
       Effect.forkScoped,
     );
+    if (Option.isSome(serverSettingsOption)) {
+      yield* serverSettingsOption.value.streamChanges.pipe(
+        Stream.runForEach((settings) => {
+          const wanted = settings.tailscaleAccessEnabled;
+          const changed = tailscaleAccessWanted !== wanted;
+          tailscaleAccessWanted = wanted;
+          return resolveConnectOnly.pipe(
+            Effect.andThen(changed ? PubSub.publish(changes, undefined) : Effect.void),
+          );
+        }),
+        Effect.forkScoped,
+      );
+    }
   }
 
   const resolveAvailable = Effect.fn("DirectEndpoints.resolveAvailable")(function* () {
-    const endpoints = yield* config.loopbackByDefault
+    const endpoints = yield* managePrivateNetworkOnLoopback
       ? resolveConnectOnly
       : resolveBound(config.host);
     const { servedUrl, httpsOwnsPort, tailnetIpv4Addresses } = yield* Ref.get(serveState);

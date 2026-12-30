@@ -31,6 +31,7 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AvailableEnvironmentRow, EnvironmentListRow, useOpenSwipe } from "./EnvironmentListRows";
+import { TailscaleDiscoveredSection } from "./TailscaleDiscoveredSection";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection";
 
 const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
@@ -156,6 +157,13 @@ export function SettingsEnvironmentsRouteScreen() {
               {others.map(row)}
             </SettingsSection>
           )}
+          <TailscaleDiscoveredSection
+            discoveryEnvironmentId={
+              connectedEnvironments.find((env) => env.connectionState === "connected")
+                ?.environmentId ?? null
+            }
+            savedEnvironmentIds={new Set(connectedEnvironments.map((env) => env.environmentId))}
+          />
           {available.length === 0 && listError === null && !loading ? null : (
             <SettingsSection separated title={gt`On your ${{ product: "T3 Connect" }} account`}>
               {available.map((entry) => (

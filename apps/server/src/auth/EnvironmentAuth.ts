@@ -69,6 +69,8 @@ const DEFAULT_SESSION_SUBJECT = "cli-issued-session";
 export const INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT = "administrative-bootstrap";
 /** Sessions and pairing links T3 Connect minted for a device signed in to the linked account. */
 export const CLOUD_CONNECT_SUBJECT = "cloud-connect";
+/** Prefix for sessions minted via same-user `tailscale whois` peer authentication. */
+export const TAILSCALE_PEER_SUBJECT_PREFIX = "tailscale-peer:";
 
 export interface IssuedPairingLink {
   readonly id: string;
@@ -611,6 +613,26 @@ export class EnvironmentAuth extends Context.Service<
     readonly revokeConnectDevice: (
       proofKeyThumbprint: string,
     ) => Effect.Effect<boolean, ServerAuthInternalError>;
+    /** Issues a renewable DPoP (or bearer) session for an authorized same-user Tailscale peer. */
+    readonly issueTailscalePeerSession: (input: {
+      readonly nodeId: string;
+      readonly deviceName: string;
+      readonly clientMetadata: AuthClientMetadata;
+      readonly proof?: {
+        readonly thumbprint: string;
+        readonly consume: Effect.Effect<
+          void,
+          ServerAuthInvalidCredentialError | ServerAuthInternalError
+        >;
+      };
+    }) => Effect.Effect<
+      AuthAccessTokenResult,
+      ServerAuthInvalidCredentialError | ServerAuthInternalError
+    >;
+    /** Revokes all active sessions belonging to a Tailscale peer node ID. */
+    readonly revokeTailscalePeerSessions: (
+      nodeId: string,
+    ) => Effect.Effect<number, ServerAuthInternalError>;
     readonly issuePairingCredential: {
       (
         input?: AuthCreatePairingCredentialInput,
@@ -1453,6 +1475,52 @@ export const make = Effect.gen(function* () {
     }).pipe(connectTrustLock.withPermits(1));
   });
 
+  const issueTailscalePeerSession: EnvironmentAuth["Service"]["issueTailscalePeerSession"] =
+    Effect.fn("EnvironmentAuth.issueTailscalePeerSession")(function* (input) {
+      const subject = `${TAILSCALE_PEER_SUBJECT_PREFIX}${input.nodeId}`;
+      if (input.proof !== undefined) {
+        yield* input.proof.consume;
+      }
+      const issued = yield* sessions
+        .issue({
+          method: input.proof ? "dpop-access-token" : "bearer-access-token",
+          subject,
+          scopes: AuthStandardClientScopes,
+          ...(input.proof
+            ? {
+                proofKeyThumbprint: input.proof.thumbprint,
+                ttl: RENEWABLE_ACCESS_TOKEN_TTL,
+                renewalWindow: RENEWABLE_SESSION_WINDOW,
+              }
+            : { ttl: RENEWABLE_SESSION_WINDOW }),
+          client: {
+            ...input.clientMetadata,
+            label: input.clientMetadata.label ?? input.deviceName,
+          },
+        })
+        .pipe(
+          Effect.mapError((cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause })),
+        );
+      return yield* toAccessTokenResult(issued);
+    });
+
+  const revokeTailscalePeerSessions: EnvironmentAuth["Service"]["revokeTailscalePeerSessions"] =
+    Effect.fn("EnvironmentAuth.revokeTailscalePeerSessions")(function* (nodeId) {
+      const subject = `${TAILSCALE_PEER_SUBJECT_PREFIX}${nodeId}`;
+      const active = yield* sessions
+        .listActive()
+        .pipe(Effect.mapError((cause) => new ServerAuthSessionsListError({ cause })));
+      const matching = active.filter((session) => session.subject === subject);
+      let revoked = 0;
+      for (const session of matching) {
+        const didRevoke = yield* sessions
+          .revoke(session.sessionId)
+          .pipe(Effect.mapError((cause) => new ServerAuthSessionRevocationError({ cause })));
+        if (didRevoke) revoked += 1;
+      }
+      return revoked;
+    });
+
   const connectDevicesShowingCode: EnvironmentAuth["Service"]["connectDevicesShowingCode"] =
     Effect.fn("EnvironmentAuth.connectDevicesShowingCode")(function* (verificationCode) {
       const wanted = normalizeVerificationCode(verificationCode);
@@ -1867,6 +1935,8 @@ export const make = Effect.gen(function* () {
     connectRequestsShowingCode,
     listConnectDevices,
     revokeConnectDevice,
+    issueTailscalePeerSession,
+    revokeTailscalePeerSessions,
     connectDevicesShowingCode,
     issuePairingCredential,
     issueStartupPairingCredential,

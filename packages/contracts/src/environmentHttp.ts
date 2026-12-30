@@ -123,6 +123,16 @@ import {
   RelayEnvironmentLinkProof,
   RelayLinkProofRequest,
 } from "./relay.ts";
+import {
+  TailscaleAccessStatus,
+  TailscaleAuthBootstrapRequest,
+  TailscaleAuthBootstrapResponse,
+  TailscaleControlAction,
+  TailscaleControlResult,
+  TailscaleDeviceMutationInput,
+  TailscaleDeviceMutationResult,
+  TailscaleDiscoveryResult,
+} from "./tailscale.ts";
 
 const OptionalBearerHeaders = Schema.Struct({
   authorization: Schema.optionalKey(Schema.String),
@@ -261,6 +271,28 @@ export class EnvironmentConnectApprovalPendingError extends Schema.TaggedError<E
   }
 }
 
+/** The host requires approval for this Tailscale device and nobody has given it yet. */
+export class EnvironmentTailscaleApprovalPendingError extends Schema.TaggedError<EnvironmentTailscaleApprovalPendingError>()(
+  "EnvironmentTailscaleApprovalPendingError",
+  {
+    code: Schema.Literal("tailscale_approval_pending"),
+    nodeId: Schema.String,
+    deviceName: Schema.String,
+    traceId: TrimmedNonEmptyString,
+  },
+  { httpApiStatus: 403 },
+) {
+  [HttpServerRespondable.symbol]() {
+    return HttpServerResponse.schemaJson(EnvironmentTailscaleApprovalPendingError)(this, {
+      status: 403,
+    });
+  }
+
+  override get message(): string {
+    return `Device approval required on this host for '${this.deviceName}'.`;
+  }
+}
+
 export class EnvironmentOperationForbiddenError extends Schema.TaggedError<EnvironmentOperationForbiddenError>()(
   "EnvironmentOperationForbiddenError",
   {
@@ -328,6 +360,7 @@ export const EnvironmentHttpCommonError = Schema.Union([
   EnvironmentResourceNotFoundError,
   EnvironmentInternalError,
   EnvironmentConnectApprovalPendingError,
+  EnvironmentTailscaleApprovalPendingError,
 ]);
 export type EnvironmentHttpCommonError = typeof EnvironmentHttpCommonError.Type;
 
@@ -1213,6 +1246,68 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint))
   .annotate(HttpApi.RedactedNames, { params: ["token"] }) {}
 
+class EnvironmentTailscaleHttpApi extends HttpApiGroup.make("tailscale")
+  .add(
+    HttpApiEndpoint.post("auth", "/api/tailscale/auth", {
+      headers: OptionalDpopProofHeaders,
+      payload: TailscaleAuthBootstrapRequest,
+      success: TailscaleAuthBootstrapResponse,
+      error: [
+        EnvironmentAuthInvalidError,
+        EnvironmentTailscaleApprovalPendingError,
+        EnvironmentHttpForbiddenError,
+        EnvironmentRequestInvalidError,
+        EnvironmentInternalError,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("status", "/api/tailscale/status", {
+      headers: OptionalBearerHeaders,
+      success: TailscaleAccessStatus,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("control", "/api/tailscale/control", {
+      headers: OptionalBearerHeaders,
+      payload: TailscaleControlAction,
+      success: TailscaleControlResult,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.get("discover", "/api/tailscale/discover", {
+      headers: OptionalBearerHeaders,
+      success: TailscaleDiscoveryResult,
+      error: EnvironmentScopedOperationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("approveDevice", "/api/tailscale/devices/approve", {
+      headers: OptionalBearerHeaders,
+      payload: TailscaleDeviceMutationInput,
+      success: TailscaleDeviceMutationResult,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("revokeDevice", "/api/tailscale/devices/revoke", {
+      headers: OptionalBearerHeaders,
+      payload: TailscaleDeviceMutationInput,
+      success: TailscaleDeviceMutationResult,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("dismissDevice", "/api/tailscale/devices/dismiss", {
+      headers: OptionalBearerHeaders,
+      payload: TailscaleDeviceMutationInput,
+      success: TailscaleDeviceMutationResult,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  ) {}
+
 export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
@@ -1223,5 +1318,6 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentProjectsHttpApi)
   .add(EnvironmentVoiceHttpApi)
   .add(EnvironmentConnectHttpApi)
+  .add(EnvironmentTailscaleHttpApi)
   .add(EnvironmentWebhooksHttpApi)
   .add(EnvironmentPeerLinkHttpApi) {}

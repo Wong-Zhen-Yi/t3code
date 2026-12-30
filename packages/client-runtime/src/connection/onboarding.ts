@@ -18,6 +18,7 @@ import {
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
 } from "../authorization/remote.ts";
+import { authenticateTailscaleHost, normalizeTailscaleHostAddress } from "../tailscale/client.ts";
 import {
   deriveWsBaseUrl,
   environmentEndpointUrl,
@@ -67,6 +68,11 @@ export interface PairingConnectionInput {
   readonly expectedEnvironmentId?: EnvironmentId;
 }
 
+export interface TailscaleConnectionInput {
+  readonly host: string;
+  readonly expectedEnvironmentId?: EnvironmentId;
+}
+
 export interface SshConnectionInput {
   readonly target: DesktopSshEnvironmentTarget;
   readonly label?: string;
@@ -89,6 +95,16 @@ export class ConnectionOnboarding extends Context.Service<
   {
     readonly registerPairing: (
       input: PairingConnectionInput,
+    ) => Effect.Effect<
+      EnvironmentId,
+      ConnectionAttemptError | Persistence.ConnectionPersistenceError
+    >;
+    /**
+     * Authenticates against a host over Tailscale using same-user `tailscale whois` (no pairing
+     * code needed), saves a renewable DPoP session, and registers any direct LAN routes returned.
+     */
+    readonly registerTailscale: (
+      input: TailscaleConnectionInput,
     ) => Effect.Effect<
       EnvironmentId,
       ConnectionAttemptError | Persistence.ConnectionPersistenceError
@@ -238,6 +254,102 @@ const registerPairingConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerPairingConnection",
 )(function* (input: PairingConnectionInput) {
   const registration = yield* preparePairingRegistration(input);
+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+  const knownAddressOnly = input.expectedEnvironmentId === undefined;
+  if (!(yield* registry.register(registration, { knownAddressOnly }))) {
+    return registration.target.environmentId;
+  }
+  yield* registry.setCompatibility(registration.target.environmentId, null);
+  yield* registry
+    .setEnabled(registration.target.environmentId, true)
+    .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
+  return registration.target.environmentId;
+});
+
+const prepareTailscaleRegistration = Effect.fn(
+  "clientRuntime.connection.onboarding.prepareTailscaleRegistration",
+)(function* (input: TailscaleConnectionInput) {
+  const httpBaseUrl = normalizeTailscaleHostAddress(input.host);
+  if (httpBaseUrl === null) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(msg("Enter a valid Tailscale IP, MagicDNS name, or URL.")),
+    });
+  }
+  const wsBaseUrl = deriveWsBaseUrl(httpBaseUrl);
+  const presentation = yield* ClientCapabilities.ClientPresentation;
+  const descriptor = yield* fetchRemoteEnvironmentDescriptor({
+    httpBaseUrl,
+  }).pipe(Effect.mapError(mapRemoteEnvironmentError));
+
+  if (
+    input.expectedEnvironmentId !== undefined &&
+    descriptor.environmentId !== input.expectedEnvironmentId
+  ) {
+    return yield* differentMachineError(descriptor.label);
+  }
+  const compatibilityError = orchestrationProtocolCompatibilityError(descriptor);
+  if (compatibilityError !== null && compatibilityError.serverUpdateRequired !== true) {
+    return yield* compatibilityError;
+  }
+
+  const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);
+  const dpopProof =
+    descriptor.capabilities.accessTokenRenewal === true && Option.isSome(signer)
+      ? yield* signer.value
+          .createProof({
+            method: "POST",
+            url: environmentEndpointUrl(httpBaseUrl, "/api/tailscale/auth"),
+          })
+          .pipe(Effect.option)
+      : Option.none<string>();
+
+  const auth = yield* authenticateTailscaleHost({
+    httpBaseUrl,
+    clientMetadata: presentation.metadata,
+    ...(Option.isSome(dpopProof) ? { dpopProof: dpopProof.value } : {}),
+  }).pipe(
+    Effect.mapError((error) =>
+      Option.isSome(dpopProof) &&
+      error._tag === "EnvironmentAuthInvalidError" &&
+      error.dpopFailureReason !== undefined
+        ? mapRemoteDpopEnvironmentError(error, "direct")
+        : mapRemoteEnvironmentError(error),
+    ),
+  );
+
+  const connectionId = bearerConnectionId(descriptor.environmentId, httpBaseUrl);
+  const registration = new BearerConnectionRegistration({
+    target: new BearerConnectionTarget({
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+      connectionId,
+    }),
+    profile: new BearerConnectionProfile({
+      connectionId,
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+      httpBaseUrl,
+      wsBaseUrl,
+      network: "tailscale",
+      pairedOver: "tailscale",
+    }),
+    credential: Option.isSome(dpopProof)
+      ? new DpopConnectionCredential({
+          accessToken: auth.access_token,
+          expiresAtEpochMs: (yield* Clock.currentTimeMillis) + auth.expires_in * 1_000,
+        })
+      : new BearerConnectionCredential({
+          token: auth.access_token,
+        }),
+  });
+  return { registration, directEndpoints: auth.directEndpoints };
+});
+
+const registerTailscaleConnection = Effect.fn(
+  "clientRuntime.connection.onboarding.registerTailscaleConnection",
+)(function* (input: TailscaleConnectionInput) {
+  const { registration } = yield* prepareTailscaleRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
   if (!(yield* registry.register(registration, { knownAddressOnly }))) {
@@ -554,6 +666,14 @@ export const make = Effect.gen(function* () {
     registerPairing: Effect.fnUntraced(
       function* (input) {
         return yield* registerPairingConnection(input);
+      },
+      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
+      Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    ),
+    registerTailscale: Effect.fnUntraced(
+      function* (input) {
+        return yield* registerTailscaleConnection(input);
       },
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),

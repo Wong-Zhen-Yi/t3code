@@ -24,6 +24,11 @@ import {
   setTailscaleServeEnabled,
 } from "./methods/serverExposure.ts";
 import {
+  discoverTailscaleEnvironments,
+  getTailscaleSnapshot,
+  runTailscaleControl,
+} from "./methods/tailscale.ts";
+import {
   bootstrapSshBearerSession,
   disconnectSshEnvironment,
   discoverSshHosts,
@@ -164,6 +169,9 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(getServerExposureState);
   yield* ipc.handle(setServerExposureMode);
   yield* ipc.handle(setTailscaleServeEnabled);
+  yield* ipc.handle(getTailscaleSnapshot);
+  yield* ipc.handle(runTailscaleControl);
+  yield* ipc.handle(discoverTailscaleEnvironments);
   yield* ipc.handle(getAdvertisedEndpoints);
 
   yield* ipc.handle(getWslState);

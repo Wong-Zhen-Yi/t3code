@@ -355,6 +355,17 @@ export function mapRemoteEnvironmentError(
         via,
         failureCause: "approval_pending",
       });
+    case "EnvironmentTailscaleApprovalPendingError":
+      return new ConnectionTransientError({
+        reason: "approval-pending",
+        ...translatableDetail(
+          msg`This device (${{ device: error.deviceName }}) is waiting for Tailscale approval on the host.`,
+        ),
+        traceId: error.traceId,
+        hop: "server",
+        via,
+        failureCause: "approval_pending",
+      });
     case "EnvironmentInternalError":
       return new ConnectionTransientError({
         reason: "remote-unavailable",

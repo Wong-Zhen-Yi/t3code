@@ -99,7 +99,9 @@ import {
   resolveServerSelfUpdateCapability,
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isCloudConnectEnabled } from "~/cloud/publicConfig";
+import { TailscaleAccessSettings } from "../tailscale/TailscaleAccessSettings";
+import { TailscaleDiscoveredEnvironmentsSection } from "../tailscale/TailscaleDiscoveredEnvironmentsSection";
 import { RemoveT3ConnectEnvironmentDialog } from "../clerk/RemoveT3ConnectEnvironmentDialog";
 import { authEnvironment } from "~/state/auth";
 import { environmentCatalog } from "~/connection/catalog";
@@ -693,7 +695,7 @@ function ConnectionsSettingsContent({
   const [pendingT3ConnectRemoval, setPendingT3ConnectRemoval] =
     useState<EnvironmentPresentation | null>(null);
   const handleRemoveSavedBackend = async (environment: EnvironmentPresentation) => {
-    if (environment.relayManaged && hasCloudPublicConfig()) {
+    if (environment.relayManaged && isCloudConnectEnabled()) {
       setPendingT3ConnectRemoval(environment);
       return;
     }
@@ -1172,6 +1174,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 remoteClientsDenial === undefined,
             },
           })}
+          {canReadAccess &&
+          accessEnvironmentId !== null &&
+          accessEnvironment?.connection.phase === "connected" ? (
+            <TailscaleAccessSettings
+              environmentId={accessEnvironmentId}
+              environmentLabel={accessEnvironment.label}
+              canWrite={canWriteAccess}
+            />
+          ) : null}
           {canReadAccess && connectDeviceRequests.length > 0 ? (
             <ConnectDeviceApprovalSettings
               environmentId={accessEnvironmentId}
@@ -1764,7 +1775,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           </>
         )}
       </SettingsSection>
-      {hasCloudPublicConfig() ? (
+      <TailscaleDiscoveredEnvironmentsSection
+        primaryEnvironmentId={primaryEnvironmentId}
+        savedEnvironments={savedEnvironments}
+      />
+      {isCloudConnectEnabled() ? (
         <RemoveT3ConnectEnvironmentDialog
           environmentLabel={pendingT3ConnectRemoval?.label ?? null}
           environmentId={pendingT3ConnectRemoval?.environmentId ?? null}

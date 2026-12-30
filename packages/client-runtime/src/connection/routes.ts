@@ -441,10 +441,20 @@ export function mergeLearnedRoutes(input: {
 function tokenAllowsPlainHttp(
   routes: ReadonlyArray<ConnectionRoute>,
   credentialId: string,
+  targetKind?: ConnectionRouteKind,
 ): boolean {
   const credentialRoute = routes.find((route) => connectionRouteId(route.target) === credentialId);
+  if (credentialRoute === undefined) return false;
+  const profile = Option.getOrNull(credentialRoute.profile);
+  // A Tailscale-bootstrapped session may upgrade directly to private LAN routes (offline resilience).
+  if (
+    targetKind === "lan" &&
+    profile?._tag === "BearerConnectionProfile" &&
+    profile.pairedOver === "tailscale"
+  ) {
+    return true;
+  }
   return (
-    credentialRoute !== undefined &&
     routeHttpBaseUrl(credentialRoute)?.startsWith("http:") === true &&
     (connectionRouteKind(credentialRoute) === "lan" ||
       connectionRouteKind(credentialRoute) === "public")
@@ -470,7 +480,8 @@ export function sendsTokenInClear(
   }
   const credentialId = credentialConnectionId(connectionRouteId(route.target));
   return (
-    credentialId !== connectionRouteId(route.target) && !tokenAllowsPlainHttp(routes, credentialId)
+    credentialId !== connectionRouteId(route.target) &&
+    !tokenAllowsPlainHttp(routes, credentialId, connectionRouteKind(route))
   );
 }
 

@@ -362,4 +362,46 @@ describe("learned routes", () => {
       expect(connectionRouteId(route.target)).not.toContain("@");
     }
   });
+
+  it("allows Tailscale-bootstrapped credentials to upgrade to private LAN routes while refusing plain-HTTP public routes", () => {
+    const tailscaleRoute: ConnectionRoute = {
+      target: new BearerConnectionTarget({
+        environmentId: ENVIRONMENT_ID,
+        label: "Desk",
+        connectionId: "bearer:environment-1:http://100.64.0.10:3773",
+      }),
+      profile: Option.some(
+        new BearerConnectionProfile({
+          connectionId: "bearer:environment-1:http://100.64.0.10:3773",
+          environmentId: ENVIRONMENT_ID,
+          label: "Desk",
+          httpBaseUrl: "http://100.64.0.10:3773/",
+          wsBaseUrl: "ws://100.64.0.10:3773/",
+          network: "tailscale",
+          pairedOver: "tailscale",
+        }),
+      ),
+    };
+    const learnedLan = learned(
+      "learned:environment-1:http://192.168.1.10:3773@bearer:environment-1:http://100.64.0.10:3773",
+      "http://192.168.1.10:3773/",
+    );
+    const learnedPublicHttp = learned(
+      "learned:environment-1:http://8.8.8.8:3773@bearer:environment-1:http://100.64.0.10:3773",
+      "http://8.8.8.8:3773/",
+    );
+    const routes = [learnedLan, tailscaleRoute, learnedPublicHttp];
+    expect(sendsTokenInClear(routes, learnedLan)).toBe(false);
+    expect(sendsTokenInClear(routes, learnedPublicHttp)).toBe(true);
+    const usable = usableRoutes({
+      target: learnedLan.target,
+      profile: learnedLan.profile,
+      alternateRoutes: [tailscaleRoute, learnedPublicHttp],
+      enabled: true,
+    });
+    expect(usable.map((route) => connectionRouteId(route.target))).toEqual([
+      connectionRouteId(learnedLan.target),
+      connectionRouteId(tailscaleRoute.target),
+    ]);
+  });
 });

@@ -1,4 +1,5 @@
 import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { createTailscaleCommands } from "@t3tools/client-runtime/tailscale";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -9,6 +10,21 @@ import * as Effect from "effect/Effect";
 import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
+
+export const tailscaleCommands = createTailscaleCommands(connectionAtomRuntime);
+
+export const connectTailscale = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mobile:connection:connect-tailscale",
+  scheduler: onboardingScheduler,
+  concurrency: {
+    mode: "singleFlight",
+    key: (input: ConnectionOnboarding.TailscaleConnectionInput) => JSON.stringify(input),
+  },
+  execute: (input: ConnectionOnboarding.TailscaleConnectionInput) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerTailscale(input)),
+    ),
+});
 
 export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
   label: "mobile:connection:connect-pairing-url",

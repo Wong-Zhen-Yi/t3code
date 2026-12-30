@@ -1,4 +1,5 @@
 import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { createTailscaleCommands } from "@t3tools/client-runtime/tailscale";
 import { createEnvironmentPresentationAtoms } from "@t3tools/client-runtime/state/presentation";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -36,6 +37,20 @@ export const updateBearerConnection = createRuntimeCommand(connectionAtomRuntime
   execute: (input: { readonly environmentId: EnvironmentId; readonly httpBaseUrl: string }) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
       Effect.flatMap((onboarding) => onboarding.updateBearer(input)),
+    ),
+});
+
+export const tailscaleCommands = createTailscaleCommands(connectionAtomRuntime);
+
+export const connectTailscale = createRuntimeCommand(connectionAtomRuntime, {
+  label: "nitro:connection:connect-tailscale",
+  concurrency: {
+    mode: "singleFlight",
+    key: (input: ConnectionOnboarding.TailscaleConnectionInput) => JSON.stringify(input),
+  },
+  execute: (input: ConnectionOnboarding.TailscaleConnectionInput) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerTailscale(input)),
     ),
 });
 

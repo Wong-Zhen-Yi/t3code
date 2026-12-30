@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType } from "react";
 
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isCloudConnectEnabled } from "~/cloud/publicConfig";
 
 let loadedConnectOnboardingDialog: ComponentType | null = null;
 let loadPromise: Promise<{ default: ComponentType }> | null = null;
@@ -27,7 +27,7 @@ export function preloadConnectOnboardingDialog(): Promise<void> {
 const LazyConnectOnboardingDialog = lazy(loadConnectOnboardingDialog);
 
 export function ConnectOnboardingDialogHost() {
-  if (!hasCloudPublicConfig()) return null;
+  if (!isCloudConnectEnabled()) return null;
 
   if (loadedConnectOnboardingDialog !== null) {
     const Loaded = loadedConnectOnboardingDialog;

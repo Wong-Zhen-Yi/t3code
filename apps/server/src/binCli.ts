@@ -34,6 +34,7 @@ import type { serviceCommand } from "./cli/service.ts";
 import type { servicePreflightCommand } from "./cli/servicePreflight.ts";
 import type { speechWorkerCommand } from "./cli/speechWorker.ts";
 import type { sshHelperCommand } from "./cli/sshHelper.ts";
+import type { tailscaleCommand } from "./cli/tailscale.ts";
 import type { themeCommand } from "./cli/theme.ts";
 import type { threadCommand } from "./cli/thread.ts";
 import type { traceCommand } from "./cli/trace.ts";
@@ -145,6 +146,7 @@ type LoadedCliSubcommand =
   | typeof claudeHistoryCommand
   | typeof speechWorkerCommand
   | typeof sshHelperCommand
+  | typeof tailscaleCommand
   | typeof servicePreflightCommand
   | typeof themeCommand
   | typeof traceCommand
@@ -305,6 +307,11 @@ function makeSubcommandEntries(
       name: "__service-preflight",
       unlisted: true,
       load: () => import("./cli/servicePreflight.ts").then((m) => m.servicePreflightCommand),
+    },
+    {
+      name: "tailscale",
+      description: "Inspect and control Tailscale networking, peer discovery, and device trust.",
+      load: () => import("./cli/tailscale.ts").then((m) => m.tailscaleCommand),
     },
     {
       name: "theme",

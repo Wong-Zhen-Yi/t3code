@@ -74,6 +74,9 @@ export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig
 }
 
 export function hasCloudPublicConfig(): boolean {
+  if (Constants.expoConfig?.extra?.enableLegacyCloudConnect !== true) {
+    return false;
+  }
   const config = resolveCloudPublicConfig();
   return Boolean(config.clerk.publishableKey && config.clerk.jwtTemplate && config.relay.url);
 }

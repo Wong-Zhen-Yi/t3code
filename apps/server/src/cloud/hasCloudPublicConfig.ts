@@ -26,6 +26,7 @@ export const buildTimeClerkCliOAuthClientId = readBuildTimeValue(
 );
 
 export const hasCloudPublicConfig = Boolean(
+  process.env.T3CODE_ENABLE_LEGACY_CLOUD_CONNECT === "1" &&
   (normalizeSecureRelayUrl(process.env.T3CODE_RELAY_URL ?? "") ?? buildTimeRelayUrl) &&
   (process.env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() || buildTimeClerkPublishableKey) &&
   (process.env.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || buildTimeClerkCliOAuthClientId),

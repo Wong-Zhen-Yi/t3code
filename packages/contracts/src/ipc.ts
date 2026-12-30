@@ -12,6 +12,12 @@ import type {
 } from "./browserImport.ts";
 import { AuthAccessTokenResult, AuthSessionState } from "./auth.ts";
 import { AdvertisedEndpoint } from "./remoteAccess.ts";
+import type {
+  TailscaleControlAction,
+  TailscaleControlResult,
+  TailscaleControlSnapshot,
+  TailscaleDiscoveryResult,
+} from "./tailscale.ts";
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from "./settings.ts";
 import type { EditorId } from "./editor.ts";
@@ -1213,6 +1219,9 @@ export interface DesktopBridge {
     readonly enabled: boolean;
     readonly port?: number;
   }) => Promise<DesktopServerExposureState>;
+  getTailscaleSnapshot?: () => Promise<TailscaleControlSnapshot>;
+  runTailscaleControl?: (action: TailscaleControlAction) => Promise<TailscaleControlResult>;
+  discoverTailscaleEnvironments?: () => Promise<TailscaleDiscoveryResult>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
   getWslState: () => Promise<DesktopWslState>;
   setWslBackendEnabled: (enabled: boolean) => Promise<DesktopWslState>;
