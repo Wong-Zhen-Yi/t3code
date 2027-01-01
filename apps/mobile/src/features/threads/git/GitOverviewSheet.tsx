@@ -400,7 +400,6 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const content = (
     <NativeScrollView
       nestedScrollEnabled
-      alwaysBounceVertical
       className="flex-1 bg-screen"
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}

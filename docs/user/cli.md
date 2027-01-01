@@ -16,6 +16,60 @@ See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL h
 | `t3 status`              | Show how other devices can reach this host (`--json`).                                                                           |
 | `t3 pair`                | Generate a one-time pairing URL / QR code (`--tailscale`, `--scope <scope>`).                                                    |
 
+## Discord
+
+Start T3 Code, add the project, and choose a default model in project settings. Create a dedicated app in the [Discord Developer Portal](https://discord.com/developers/applications). Set `DISCORD_BOT_TOKEN` for the bridge process only. Use the application's bot token and keep it out of project files.
+
+**Group DMs** use [Discord user installation](https://docs.discord.com/developers/tutorials/developing-a-user-installable-app). In Installation, enable **User Install** with the `applications.commands` scope. Leave **Interactions Endpoint URL** empty so Discord delivers commands over the gateway. Enable Developer Mode in Discord to copy the group channel ID.
+
+```sh
+t3 discord --channel <group-dm-id> --project .
+```
+
+Open the account installation link printed by the command and choose **Add to My Apps**. In the group, run `/help` for a private guide to the available commands and options. Run `/t3` to check the connection or `/t3 prompt:What changed?` to start a thread. Choose `fresh:True` to start over. Replies are visible only to you unless you choose `share:True`. The app receives commands and cannot join the group as a member or read the conversation.
+
+Run `/model` to open a private provider and model picker. Choose a model to start a new conversation on your next message. Choose **Project default** to follow the project's settings again. Use `/model search:` to narrow the list. The selection survives a bridge restart and applies only to this app, group, user, and project.
+
+If you also run a separate Hermes Agent connector, pass `--hermes-dir <directory>` to include it in the same picker. Choose the agent first, then its provider and model. Use `/ask` to chat with Hermes. The connector must publish a `models.json` catalog containing its name, default, and allowed models and read the chosen provider and model from `selection.json` before each turn. Each model entry contains `instanceId` and `model`. Keep bot tokens and provider credentials out of this directory.
+
+**Private app links** are optional. Add `--pair-config <path>` to the group DM command. Run `/pair` once to leave a **Show my links** button in the group. Everyone can see the button. Only the Discord app owner can open it. The group message contains no addresses.
+
+Connect your phone to Tailscale, then tap **Show my links**. Each computer has four app buttons. A gray button means the bridge couldn't verify the app. Tap **Refresh** to recheck availability. If Discord clears the private reply, tap **Show my links** again. These actions don't call an AI model, start apps or create pairing credentials.
+
+Keep this JSON file outside your repository. Use one entry per computer, up to two. Replace the example values with your Tailscale IPv4 addresses, ports and Incredible environment IDs. Verify each ID against the running fork's `/.well-known/t3/environment` response and its local `userdata/environment-id` file.
+
+```json
+[
+  {
+    "name": "Windows",
+    "address": "100.64.0.1",
+    "computerLinkPort": 47820,
+    "rubiconPort": 8420,
+    "budgetTerminalPort": 8081,
+    "incrediblePort": 3774,
+    "incredibleEnvironmentId": "replace-with-the-host-environment-id"
+  }
+]
+```
+
+Tap **Incredible** to open the workspace in a browser. When you connect directly to the host's Tailscale IP, the host verifies that both devices belong to the same Tailscale account. No pairing code is needed. If the host requires device approval, approve the device there and reload the page. In the native mobile app, add the address shown for that computer and leave the pairing code blank.
+
+To keep `/pair` available while the main bridge is offline, run the following on a second trusted computer with a private copy of the same bot token and host configuration. The backup handles only `/pair` and needs no project session.
+
+```sh
+t3 discord --channel <group-dm-id> --pair-config <path> --pair-only
+```
+
+**Server channels** use a bot installation. Enable Guild Install and run the command with both IDs. If the bot cannot see the channel, the command prints an installation link. Install it and run the command again.
+
+```sh
+t3 discord --guild <server-id> --channel <text-channel-id> --project .
+```
+
+Mention the bot with your prompt. Each top-level mention starts a public Discord thread. Mention it again inside that thread to continue. Everyone with access to the thread can see the answers. Neither mode needs Message Content Intent.
+
+Only the Discord application owner can issue requests by default. Use `--user <user-id>` to select one other trusted account instead. That account can ask the agent to read project files and propose changes. Review approvals and questions in T3 Code. Keep the bridge running alongside the server, using the same `--base-dir` if you set one. Ctrl+C disconnects the bridge. Restarting it starts new conversations and leaves previous threads in T3 Code.
+
 ## Background service and updates
 
 | Command               | Description                                                                                                                                         |

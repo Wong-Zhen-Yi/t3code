@@ -22,6 +22,7 @@ describe("attachmentViewer", () => {
     ["logo.svg", "image/svg+xml", "svg"],
     ["bundle.zip", "application/zip", "zip"],
     ["book.epub", "application/epub+zip", "epub"],
+    ["scene.blend", "application/octet-stream", "model"],
     ["page.html", "text/html", "html"],
     ["scan.pdf", "application/pdf", "pdf"],
   ] as const)("%s (%s) opens as %s", (name, mimeType, viewer) => {

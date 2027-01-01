@@ -13,6 +13,15 @@ private extension T3ReviewDiffView {
     rows = try JSONDecoder().decode([ReviewDiffNativeRow].self, from: JSONSerialization.data(withJSONObject: fixture))
     contentView.rows = rows
     updateContentMetrics()
+    scrollToTop(animated: false)
+    setRefreshEnabled(true)
+    setRefreshing(true)
+    check(!scrollView.bounces && pullRefreshControl.superview === scrollView && pullRefreshControl.refreshing,
+          "Refresh must work without bounce")
+    check(scrollView.contentOffset.y == -80 && scrollView.contentInset.top == 80,
+          "Refreshing must leave the first row anchored below the header")
+    setRefreshing(false)
+    setRefreshEnabled(false)
     let index = 130
     func position(_ intra: CGFloat) {
       setVerticalContentOffset(contentView.frameForRow(at: index)!.minY + intra, animated: false)

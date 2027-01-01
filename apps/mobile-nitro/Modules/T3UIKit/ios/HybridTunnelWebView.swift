@@ -134,6 +134,8 @@ final class TunnelHostView: UIView, WKNavigationDelegate {
     webView.navigationDelegate = self
     webView.allowsBackForwardNavigationGestures = true
     // The page scrolls under the browser bar, like Safari; `topInset` keeps its top clear.
+    webView.scrollView.bounces = false
+    webView.scrollView.bouncesZoom = false
     webView.scrollView.contentInsetAdjustmentBehavior = .never
     webView.isOpaque = false
     applyTopInset(to: webView)

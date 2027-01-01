@@ -16,9 +16,7 @@ export { createLegacyTextEncodingDetector, type LegacyTextEncoding } from "./leg
 import { parseUrl } from "./url.ts";
 import { isAsxPlaylistName, isGoModuleFile, videoMimeType } from "./video.ts";
 
-const EPUB_PREVIEW_PATH = "/epub-preview.html";
-
-export function epubPreviewRequest(url: URL): { src: string; name: string } | null {
+export function hostedFilePreviewRequest(url: URL) {
   const params = new URLSearchParams(url.hash.slice(1));
   const path = params.get("file");
   if (!path?.startsWith("/api/assets/")) return null;
@@ -26,22 +24,69 @@ export function epubPreviewRequest(url: URL): { src: string; name: string } | nu
   if (asset?.origin !== url.origin || !asset.pathname.startsWith("/api/assets/")) return null;
   const name = params.get("name")?.slice(0, 300) ?? "";
   const last = name.charCodeAt(name.length - 1);
+  const format = params.get("format");
+  const isModel = url.pathname === "/model-preview.html";
+  if (isModel && (!format || !Object.hasOwn(MODEL_MIME_TYPES, format))) return null;
   return {
     src: asset.href,
-    name: (last >= 0xd800 && last <= 0xdbff ? name.slice(0, -1) : name) || "EPUB",
+    name:
+      (last >= 0xd800 && last <= 0xdbff ? name.slice(0, -1) : name) || (isModel ? "3D" : "EPUB"),
+    format: isModel ? (format as ModelPreviewFormat) : null,
   };
 }
 
-export function epubPreviewUrl(uri: string, name: string) {
+export function isHostedFilePreview(kind: string): kind is "epub" | "model" {
+  return kind === "epub" || kind === "model";
+}
+
+export function hostedFilePreviewUrl(
+  kind: "epub" | "model",
+  uri: string,
+  name: string,
+  mimeType?: string,
+) {
   const asset = parseUrl(uri);
   if (!asset || (asset.protocol !== "https:" && asset.protocol !== "http:")) return null;
   if (!asset.pathname.startsWith("/api/assets/") || asset.username || asset.password) return null;
-  const viewer = new URL(EPUB_PREVIEW_PATH, asset.origin);
-  viewer.hash = new URLSearchParams({ file: asset.pathname + asset.search, name }).toString();
+  const viewer = new URL(`/${kind}-preview.html`, asset.origin);
+  const params = new URLSearchParams({ file: asset.pathname + asset.search, name });
+  if (kind === "model") {
+    const format = modelPreviewFormat({ name, ...(mimeType ? { mimeType } : {}) });
+    if (!format) return null;
+    params.set("format", format);
+  }
+  viewer.hash = params.toString();
   return viewer.href;
 }
 
+const MODEL_MIME_TYPES = {
+  blend: "application/x-blender",
+  glb: "model/gltf-binary",
+  gltf: "model/gltf+json",
+  stl: "model/stl",
+  obj: "model/obj",
+  ply: "model/ply",
+} as const;
+
+export type ModelPreviewFormat = keyof typeof MODEL_MIME_TYPES;
+
+export function modelPreviewFormat(file: {
+  readonly name: string;
+  readonly mimeType?: string;
+}): ModelPreviewFormat | null {
+  const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase();
+  if (mime) {
+    for (const format of Object.keys(MODEL_MIME_TYPES) as ModelPreviewFormat[]) {
+      if (MODEL_MIME_TYPES[format] === mime) return format;
+    }
+  }
+  const dot = file.name.lastIndexOf(".");
+  const ext = file.name.slice(dot + 1).toLowerCase();
+  return dot !== -1 && Object.hasOwn(MODEL_MIME_TYPES, ext) ? (ext as ModelPreviewFormat) : null;
+}
+
 export type FilePreviewKind =
+  | "model"
   | "image"
   | "video"
   | "audio"
@@ -82,6 +127,7 @@ export function filePreviewKind(
   }
   const binary = binaryPreviewKind(file);
   if (binary) return binary;
+  if (modelPreviewFormat(file)) return richDocuments ? "model" : "unsupported";
   if (mime === "application/pdf") return "pdf";
   if (mime === "text/html") return "html";
   if (mime === "text/markdown" || mime === "text/x-markdown" || mime === "text/mdx")
@@ -309,6 +355,9 @@ export function hostPreviewMimeTypeFromExtension(extension: string): string | nu
     audioMimeTypeFromExtension(extension) ??
     BROWSER_MIME_TYPE_BY_EXTENSION.get(extension.toLowerCase()) ??
     FONT_MIME_TYPE_BY_EXTENSION.get(extension.toLowerCase()) ??
+    (Object.hasOwn(MODEL_MIME_TYPES, extension.toLowerCase().slice(1))
+      ? MODEL_MIME_TYPES[extension.toLowerCase().slice(1) as ModelPreviewFormat]
+      : null) ??
     BINARY_MIME_TYPES.get(extension.toLowerCase()) ??
     (Object.hasOwn(OFFICE_MIME_TYPES, extension.toLowerCase().slice(1))
       ? OFFICE_MIME_TYPES[extension.toLowerCase().slice(1) as OfficePreviewKind]
@@ -339,6 +388,7 @@ export function isWorkspacePreviewEntryPath(path: string): boolean {
     isWorkspaceBrowserPreviewPath(path) ||
     isWorkspaceImagePreviewPath(path) ||
     isWorkspaceFontPreviewPath(path) ||
+    modelPreviewFormat({ name: path }) !== null ||
     officePreviewKind({ name: path }) !== null ||
     binaryPreviewKind({ name: path }) !== null
   );

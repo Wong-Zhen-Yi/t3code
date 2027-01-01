@@ -128,12 +128,21 @@ export async function installEnvironmentHttpTest(scenario: EnvironmentHttpTestSc
     ),
   );
 
-  const runtime = ManagedRuntime.make(Layer.succeed(PrimaryEnvironmentHttpClient, client));
+  return {
+    calls,
+    ...installPrimaryHttpTestLayer(Layer.succeed(PrimaryEnvironmentHttpClient, client)),
+  };
+}
+
+// Give each test its own client so the first window origin and fetch function aren't reused.
+export function installPrimaryHttpTestLayer<E>(
+  layer: Layer.Layer<PrimaryEnvironmentHttpClient, E>,
+) {
+  const runtime = ManagedRuntime.make(layer);
   const run: PrimaryHttpEffectRunner = (effect) => runtime.runPromise(effect);
   __setPrimaryHttpRunnerForTests(run);
 
   return {
-    calls,
     run,
     async dispose() {
       __setPrimaryHttpRunnerForTests();

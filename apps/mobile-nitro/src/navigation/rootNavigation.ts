@@ -508,7 +508,7 @@ export function openAppLink(link: AppLink): void {
           case "thread-device":
             return {
               name: "ThreadDevicePreview" as const,
-              params: link.deviceKey ? { ...ref, deviceKey: link.deviceKey } : ref,
+              params: ref,
             };
           case "thread-terminal":
             return {
@@ -558,7 +558,6 @@ export function openAppLink(link: AppLink): void {
         (route) =>
           route.name === (detail === null ? "Thread" : detail.name) &&
           isThread(route) &&
-          (!("deviceKey" in link) || routeParams(route).deviceKey === link.deviceKey) &&
           (!("terminalId" in link) || routeParams(route).terminalId === link.terminalId) &&
           (!("tabId" in link) || routeParams(route).tabId === link.tabId) &&
           (link.kind !== "thread-file" || routeParams(route).path === link.path) &&

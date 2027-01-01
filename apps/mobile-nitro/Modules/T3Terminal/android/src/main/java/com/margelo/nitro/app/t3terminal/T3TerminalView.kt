@@ -41,6 +41,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
     visibility = View.GONE
   }
   private val accessoryScroll = HorizontalScrollView(context).apply {
+    overScrollMode = View.OVER_SCROLL_NEVER
     isHorizontalScrollBarEnabled = false
   }
   private val accessoryLeading = LinearLayout(context).apply {

@@ -65,7 +65,7 @@ export interface WebViewProps extends Pick<SharedViewProps, "layout" | "style"> 
   readonly opensLinksExternally?: boolean;
   readonly javaScriptEnabled?: boolean;
   readonly ephemeral?: boolean;
-  /** Inside a scrolling list: no bounce, scroll indicators or safe-area inset. */
+  /** Inside a scrolling list: no scroll indicators or safe-area inset. */
   readonly nested?: boolean;
   readonly scrollEnabled?: boolean;
   /** Runs in the top frame once each document loads. Read on the first load only. */

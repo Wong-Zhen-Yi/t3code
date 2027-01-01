@@ -11,9 +11,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import { checkRequestDpopProof } from "../auth/dpop.ts";
 import {
   annotateEnvironmentRequest,
+  appendSessionCookie,
   failEnvironmentAuthInvalid,
   failEnvironmentInternal,
   requireEnvironmentScope,
@@ -35,11 +37,49 @@ const currentTraceId = Effect.currentParentSpan.pipe(
   Effect.orElseSucceed(() => "unavailable"),
 );
 
+function handlePeerErrors<A>(
+  operation: Effect.Effect<A, TailscaleAccessService.TailscalePeerAuthError>,
+) {
+  return operation.pipe(
+    Effect.catchTags({
+      TailscaleAccessDisabledError: (error) =>
+        Effect.fail(new EnvironmentHttpForbiddenError({ message: error.message })),
+      TailscaleDeviceApprovalPendingError: (error) =>
+        currentTraceId.pipe(
+          Effect.flatMap((traceId) =>
+            Effect.fail(
+              new EnvironmentTailscaleApprovalPendingError({
+                code: "tailscale_approval_pending",
+                nodeId: error.nodeId,
+                deviceName: error.deviceName,
+                traceId,
+              }),
+            ),
+          ),
+        ),
+      TailscalePeerRejectedError: () => failEnvironmentAuthInvalid("invalid_credential"),
+      TailscaleTrustStoreError: (error) => failEnvironmentInternal("internal_error", error),
+      ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
+    }),
+    Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+      failEnvironmentAuthInvalid(
+        EnvironmentAuth.serverAuthCredentialReason(error),
+        EnvironmentAuth.serverAuthDpopFailureReason(error),
+        EnvironmentAuth.serverAuthCredentialFailureReason(error),
+      ),
+    ),
+    Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+      failEnvironmentInternal("access_token_issuance_failed", error),
+    ),
+  );
+}
+
 export const layer = HttpApiBuilder.group(
   EnvironmentHttpApi,
   "tailscale",
   Effect.fnUntraced(function* (handlers) {
     const tailscaleAccess = yield* TailscaleAccessService.TailscaleAccessService;
+    const sessions = yield* SessionStore.SessionStore;
 
     return handlers
       .handle(
@@ -78,39 +118,28 @@ export const layer = HttpApiBuilder.group(
               }),
               ...(proof ? { proof } : {}),
             })
-            .pipe(
-              Effect.catchTags({
-                TailscaleAccessDisabledError: (error) =>
-                  Effect.fail(new EnvironmentHttpForbiddenError({ message: error.message })),
-                TailscaleDeviceApprovalPendingError: (error) =>
-                  currentTraceId.pipe(
-                    Effect.flatMap((traceId) =>
-                      Effect.fail(
-                        new EnvironmentTailscaleApprovalPendingError({
-                          code: "tailscale_approval_pending",
-                          nodeId: error.nodeId,
-                          deviceName: error.deviceName,
-                          traceId,
-                        }),
-                      ),
-                    ),
-                  ),
-                TailscalePeerRejectedError: () => failEnvironmentAuthInvalid("invalid_credential"),
-                TailscaleTrustStoreError: (error) =>
-                  failEnvironmentInternal("internal_error", error),
-                ServerSettingsError: (error) => failEnvironmentInternal("internal_error", error),
-              }),
-              Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
-                failEnvironmentAuthInvalid(
-                  EnvironmentAuth.serverAuthCredentialReason(error),
-                  EnvironmentAuth.serverAuthDpopFailureReason(error),
-                  EnvironmentAuth.serverAuthCredentialFailureReason(error),
-                ),
-              ),
-              Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
-                failEnvironmentInternal("access_token_issuance_failed", error),
-              ),
-            );
+            .pipe(handlePeerErrors);
+        }),
+      )
+      .handle(
+        "browserSession",
+        Effect.fn("environment.tailscale.browserSession")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          yield* appendCredentialResponseHeaders;
+          const result = yield* tailscaleAccess
+            .authenticateBrowserRequest({
+              request,
+              clientMetadata: deriveAuthClientMetadata({ request }),
+            })
+            .pipe(handlePeerErrors);
+          yield* appendSessionCookie(
+            request,
+            sessions.cookieName,
+            result.sessionToken,
+            result.response.expiresAt,
+          );
+          return result.response;
         }),
       )
       .handle(

@@ -255,7 +255,6 @@ export function FileTreeBrowser(props: {
       renderScrollComponent={NativeScrollView}
       nestedScrollEnabled={false}
       contentInset={{ top: headerInset, bottom: bottomInset }}
-      alwaysBounceVertical
       className="flex-1"
       data={visibleNodes}
       keyExtractor={(item) => item.node.path}

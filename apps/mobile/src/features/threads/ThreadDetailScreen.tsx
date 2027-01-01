@@ -178,7 +178,6 @@ import {
 } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
-import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
@@ -596,13 +595,7 @@ function ThreadDetailBody(
   const openInspector = useOpenThreadInspector();
   const { session: voiceInputSession, pendingSendOwnerKey } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
-  const deviceSupportEnabled =
-    !props.draftMode && props.serverConfig?.settings.enableDeviceSupport === true;
-  const devicePreviewCount = useThreadDevicePreviewCount({
-    environmentId: props.environmentId,
-    threadId: props.selectedThread.id,
-    enabled: deviceSupportEnabled,
-  });
+  const canOpenDevices = !props.draftMode;
   const openDevicePreview = () => {
     Keyboard.dismiss();
     if (
@@ -1116,7 +1109,7 @@ function ThreadDetailBody(
     showWorkingControl ||
     queuedCount > 0 ||
     agentsSegment !== null ||
-    devicePreviewCount > 0 ||
+    canOpenDevices ||
     browserTabCount > 0;
   const selectedThreadFeed = props.selectedThreadFeed;
   const rowsRef = selectedThreadFeed === undefined ? props.selectedThreadDetailRef : null;
@@ -2046,11 +2039,7 @@ function ThreadDetailBody(
                         : null
                     }
                     lift={floatingControlLift}
-                    devicePreview={
-                      devicePreviewCount > 0
-                        ? { count: devicePreviewCount, onPress: openDevicePreview }
-                        : null
-                    }
+                    devicePreview={canOpenDevices ? { onPress: openDevicePreview } : null}
                     browserPreview={
                       browserTabCount > 0
                         ? { count: browserTabCount, onPress: () => openBrowserPreview() }

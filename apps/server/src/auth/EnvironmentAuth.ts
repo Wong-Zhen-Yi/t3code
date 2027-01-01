@@ -533,12 +533,7 @@ export class EnvironmentAuth extends Context.Service<
       requestMetadata: AuthClientMetadata,
       previousSessionToken?: string,
     ) => Effect.Effect<
-      {
-        readonly response: AuthBrowserSessionResult;
-        readonly sessionToken: string;
-        readonly cookieName?: string;
-        readonly expireNormalCookie?: boolean;
-      },
+      BootstrapExchangeResult,
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
     readonly exchangeBootstrapCredentialForAccessToken: (
@@ -613,19 +608,25 @@ export class EnvironmentAuth extends Context.Service<
     readonly revokeConnectDevice: (
       proofKeyThumbprint: string,
     ) => Effect.Effect<boolean, ServerAuthInternalError>;
+    /** Issues a browser cookie session for an authorized same-user Tailscale peer. */
+    readonly issueTailscaleBrowserSession: (
+      input: TailscaleSessionInput,
+    ) => Effect.Effect<
+      BootstrapExchangeResult,
+      ServerAuthInvalidCredentialError | ServerAuthInternalError
+    >;
     /** Issues a renewable DPoP (or bearer) session for an authorized same-user Tailscale peer. */
-    readonly issueTailscalePeerSession: (input: {
-      readonly nodeId: string;
-      readonly deviceName: string;
-      readonly clientMetadata: AuthClientMetadata;
-      readonly proof?: {
-        readonly thumbprint: string;
-        readonly consume: Effect.Effect<
-          void,
-          ServerAuthInvalidCredentialError | ServerAuthInternalError
-        >;
-      };
-    }) => Effect.Effect<
+    readonly issueTailscalePeerSession: (
+      input: TailscaleSessionInput & {
+        readonly proof?: {
+          readonly thumbprint: string;
+          readonly consume: Effect.Effect<
+            void,
+            ServerAuthInvalidCredentialError | ServerAuthInternalError
+          >;
+        };
+      },
+    ) => Effect.Effect<
       AuthAccessTokenResult,
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
@@ -745,7 +746,13 @@ export class EnvironmentAuth extends Context.Service<
   }
 >()("t3/auth/EnvironmentAuth") {}
 
-type BootstrapExchangeResult = {
+interface TailscaleSessionInput {
+  readonly nodeId: string;
+  readonly deviceName: string;
+  readonly clientMetadata: AuthClientMetadata;
+}
+
+export type BootstrapExchangeResult = {
   readonly response: AuthBrowserSessionResult;
   readonly sessionToken: string;
   readonly cookieName?: string;
@@ -1063,6 +1070,26 @@ export const make = Effect.gen(function* () {
       connectTrustLock.withPermits(1),
     );
 
+  const issueBrowserSession = Effect.fn("EnvironmentAuth.issueBrowserSession")(function* (input: {
+    readonly subject: string;
+    readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+    readonly client: AuthClientMetadata;
+    readonly replaceSessionId?: AuthSessionId;
+  }) {
+    const session = yield* sessions
+      .issue({ ...input, method: "browser-session-cookie" })
+      .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause })));
+    return {
+      response: {
+        authenticated: true,
+        ...authScopeResponse(session.scopes),
+        sessionMethod: session.method,
+        expiresAt: DateTime.toUtc(session.expiresAt),
+      },
+      sessionToken: session.token,
+    } satisfies BootstrapExchangeResult;
+  });
+
   const createBrowserSession: EnvironmentAuth["Service"]["createBrowserSession"] = Effect.fn(
     "EnvironmentAuth.createBrowserSession",
   )(function* (credential, requestMetadata, previousSessionToken) {
@@ -1098,32 +1125,20 @@ export const make = Effect.gen(function* () {
     const grant = yield* bootstrapCredentials
       .consume(credential)
       .pipe(Effect.mapError(toBootstrapExchangeError));
-    const session = yield* issueUnlessOthersRevokedSince(
+    return yield* issueUnlessOthersRevokedSince(
       revocationsAtStart,
-      sessions
-        .issue({
-          method: "browser-session-cookie",
-          subject: grant.subject,
-          scopes: grant.scopes,
-          ...(previousSession?.method === "browser-session-cookie"
-            ? { replaceSessionId: previousSession.sessionId }
-            : {}),
-          client: {
-            ...requestMetadata,
-            ...(grant.label ? { label: grant.label } : {}),
-          },
-        })
-        .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause }))),
+      issueBrowserSession({
+        subject: grant.subject,
+        scopes: grant.scopes,
+        ...(previousSession?.method === "browser-session-cookie"
+          ? { replaceSessionId: previousSession.sessionId }
+          : {}),
+        client: {
+          ...requestMetadata,
+          ...(grant.label ? { label: grant.label } : {}),
+        },
+      }),
     );
-    return {
-      response: {
-        authenticated: true,
-        ...authScopeResponse(session.scopes),
-        sessionMethod: session.method,
-        expiresAt: DateTime.toUtc(session.expiresAt),
-      } satisfies AuthBrowserSessionResult,
-      sessionToken: session.token,
-    } satisfies BootstrapExchangeResult;
   });
 
   type ResolvedBootstrapGrant = Pick<
@@ -1475,17 +1490,29 @@ export const make = Effect.gen(function* () {
     }).pipe(connectTrustLock.withPermits(1));
   });
 
+  const tailscaleSession = (input: TailscaleSessionInput) => ({
+    subject: `${TAILSCALE_PEER_SUBJECT_PREFIX}${input.nodeId}`,
+    scopes: AuthStandardClientScopes,
+    client: { ...input.clientMetadata, label: input.clientMetadata.label ?? input.deviceName },
+  });
+
+  const issueTailscaleBrowserSession: EnvironmentAuth["Service"]["issueTailscaleBrowserSession"] =
+    Effect.fn("EnvironmentAuth.issueTailscaleBrowserSession")(function* (input) {
+      return yield* issueUnlessOthersRevokedSince(
+        yield* Ref.get(otherSessionRevocations),
+        issueBrowserSession(tailscaleSession(input)),
+      );
+    });
+
   const issueTailscalePeerSession: EnvironmentAuth["Service"]["issueTailscalePeerSession"] =
     Effect.fn("EnvironmentAuth.issueTailscalePeerSession")(function* (input) {
-      const subject = `${TAILSCALE_PEER_SUBJECT_PREFIX}${input.nodeId}`;
       if (input.proof !== undefined) {
         yield* input.proof.consume;
       }
       const issued = yield* sessions
         .issue({
           method: input.proof ? "dpop-access-token" : "bearer-access-token",
-          subject,
-          scopes: AuthStandardClientScopes,
+          ...tailscaleSession(input),
           ...(input.proof
             ? {
                 proofKeyThumbprint: input.proof.thumbprint,
@@ -1493,10 +1520,6 @@ export const make = Effect.gen(function* () {
                 renewalWindow: RENEWABLE_SESSION_WINDOW,
               }
             : { ttl: RENEWABLE_SESSION_WINDOW }),
-          client: {
-            ...input.clientMetadata,
-            label: input.clientMetadata.label ?? input.deviceName,
-          },
         })
         .pipe(
           Effect.mapError((cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause })),
@@ -1935,6 +1958,7 @@ export const make = Effect.gen(function* () {
     connectRequestsShowingCode,
     listConnectDevices,
     revokeConnectDevice,
+    issueTailscaleBrowserSession,
     issueTailscalePeerSession,
     revokeTailscalePeerSessions,
     connectDevicesShowingCode,
@@ -1997,6 +2021,7 @@ const revokePairedClientsThePolicyDisallows = Effect.fn(
   const sessions = (yield* stores.sessions.listActive()).filter(
     (session) =>
       disallowed.has(session.subject) ||
+      (!remoteAllowed && session.subject.startsWith(TAILSCALE_PEER_SUBJECT_PREFIX)) ||
       // The startup link also pairs browsers on this machine; only a device elsewhere goes.
       (!remoteAllowed &&
         session.subject === INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT &&

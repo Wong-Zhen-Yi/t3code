@@ -324,7 +324,6 @@ export function PullRequestsScreen(
             progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
           />
         }
-        alwaysBounceVertical
         // Android flashes a list's scrollbar whenever it becomes visible, which was every return
         // to this tab. The thread list shows none either.
         showsVerticalScrollIndicator={Platform.OS !== "android"}

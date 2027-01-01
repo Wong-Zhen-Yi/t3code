@@ -160,6 +160,16 @@ final class PdfHostView: UIView, PDFViewDelegate {
   private func present(document: PDFDocument, initialPage: Int) {
     pdfView.document = document
     pdfView.autoScales = true
+    // PDFKit owns the scroll view around the document.
+    var ancestor = pdfView.documentView?.superview
+    while let view = ancestor, view !== pdfView {
+      if let scrollView = view as? UIScrollView {
+        scrollView.bounces = false
+        scrollView.bouncesZoom = false
+        break
+      }
+      ancestor = view.superview
+    }
     let count = document.pageCount
     if count > 0 {
       let targetIndex = max(0, min(count - 1, initialPage - 1))

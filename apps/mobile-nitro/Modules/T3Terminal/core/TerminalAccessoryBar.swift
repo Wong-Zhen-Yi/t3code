@@ -42,7 +42,7 @@ final class TerminalAccessoryBar: UIView {
     addSubview(border)
 
     scrollView.showsHorizontalScrollIndicator = false
-    scrollView.alwaysBounceHorizontal = true
+    scrollView.bounces = false
     scrollView.translatesAutoresizingMaskIntoConstraints = false
     addSubview(scrollView)
 

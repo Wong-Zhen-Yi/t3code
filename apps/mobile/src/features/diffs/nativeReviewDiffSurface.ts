@@ -144,7 +144,6 @@ export interface NativeReviewDiffViewProps extends ViewProps {
   readonly initialRowIndex?: number;
   readonly initialFileId?: string;
   readonly scrollEnabled?: boolean;
-  readonly bounces?: boolean;
   readonly refreshing?: boolean;
   readonly nativeViewRef?: Ref<NativeReviewDiffViewHandle>;
   /** Shown over the blank surface until rows for `contentResetKey` are drawn; defaults to a spinner. */

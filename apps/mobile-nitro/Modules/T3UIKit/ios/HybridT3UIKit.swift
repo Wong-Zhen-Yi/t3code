@@ -848,7 +848,6 @@ private final class SheetController: NSObject, UISearchResultsUpdating,
       : (scrollViews.last ?? scrollViews[0])
     root.setContentScrollView(primary, for: .top)
     root.setContentScrollView(primary, for: .bottom)
-    primary.alwaysBounceVertical = true
     primary.keyboardDismissMode = .onDrag
     for scrollView in scrollViews where scrollView !== primary {
       scrollView.showsVerticalScrollIndicator = false

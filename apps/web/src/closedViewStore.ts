@@ -76,13 +76,8 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
       );
     case "device":
       return (
-        (surface.title === undefined || typeof surface.title === "string") &&
-        (surface.target === undefined ||
-          (surface.target !== null &&
-            typeof surface.target.hostId === "string" &&
-            typeof surface.target.deviceId === "string" &&
-            typeof surface.target.name === "string" &&
-            (surface.target.platform === "ios" || surface.target.platform === "android")))
+        surface.id === "device" &&
+        (surface.title === undefined || typeof surface.title === "string")
       );
     case "thread":
       return typeof surface.threadId === "string" && surface.id === `thread:${surface.threadId}`;

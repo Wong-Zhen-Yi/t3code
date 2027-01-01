@@ -102,6 +102,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentDeviceSimulatorAccess",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
     "sidebarAutoSettleKeepPullRequests",
@@ -373,7 +374,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       ));
 
   const switchState = (
-    key: "promptSuggestionsEnabled" | "enableAgentBrowserAccess" | "newWorktreesStartFromOrigin",
+    key:
+      | "promptSuggestionsEnabled"
+      | "enableAgentBrowserAccess"
+      | "enableAgentDeviceSimulatorAccess"
+      | "newWorktreesStartFromOrigin",
   ) => ({
     ...settingSwitch(displayTargets, (settings) => settings[key], managed(key), m),
     disabled: disabledFor(key),
@@ -545,6 +550,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     state={switchState("enableAgentBrowserAccess")}
                     saving={false}
                     onChange={(value) => write({ enableAgentBrowserAccess: value })}
+                  />
+                  <ScopedSwitchRow
+                    icon="iphone"
+                    label={gt`Agent device preview access`}
+                    description={gt`Let agents control iPhone website previews`}
+                    state={switchState("enableAgentDeviceSimulatorAccess")}
+                    saving={false}
+                    onChange={(value) => write({ enableAgentDeviceSimulatorAccess: value })}
                   />
                 </SettingsSection>
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />

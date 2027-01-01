@@ -1,0 +1,13 @@
+diff --git a/Libraries/Components/ScrollView/ScrollView.js b/Libraries/Components/ScrollView/ScrollView.js
+--- a/Libraries/Components/ScrollView/ScrollView.js
++++ b/Libraries/Components/ScrollView/ScrollView.js
+@@ -1862,6 +1862,9 @@
+       this.props;
+     const props = {
+       ...otherProps,
++      bounces: false,
++      bouncesZoom: false,
++      overScrollMode: 'never',
+       alwaysBounceHorizontal,
+       alwaysBounceVertical,
+       style: StyleSheet.compose(baseStyle, this.props.style),

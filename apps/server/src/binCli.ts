@@ -21,6 +21,7 @@ import type { authCommand } from "./cli/auth.ts";
 import type { browserCommand } from "./cli/browser.ts";
 import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import type { mcpCommand } from "./cli/connect.ts";
+import type { discordCommand } from "./cli/discord.ts";
 import type { doctorCommand } from "./cli/doctor.ts";
 import type { environmentCommand } from "./cli/environment.ts";
 import type { feedbackCommand } from "./cli/feedback.ts";
@@ -133,6 +134,7 @@ type LoadedCliSubcommand =
   | typeof browserCommand
   | typeof projectCommand
   | typeof threadCommand
+  | typeof discordCommand
   | typeof feedbackCommand
   | typeof usageCommand
   | typeof workflowCommand
@@ -236,6 +238,11 @@ function makeSubcommandEntries(
       name: "thread",
       description: "Start, message, and read threads on the running server.",
       load: () => import("./cli/thread.ts").then((m) => m.threadCommand),
+    },
+    {
+      name: "discord",
+      description: "Connect a Discord group DM or server channel to a T3 Code project.",
+      load: () => import("./cli/discord.ts").then((m) => m.discordCommand),
     },
     {
       name: "usage",

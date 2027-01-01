@@ -199,6 +199,8 @@ function Clients({ environments, rows }: ReturnType<typeof useAccessClients>) {
         </Text>
       )}
       <NewPairingLink
+        icon="plus"
+        label={gt`New pairing link`}
         environments={environments.filter(({ online, canCreateLink }) => online && canCreateLink)}
       />
     </EnvironmentMatrix>
@@ -206,16 +208,22 @@ function Clients({ environments, rows }: ReturnType<typeof useAccessClients>) {
 }
 
 /** Asks which environment the link is for, unless there is only one. */
-function NewPairingLink(props: { readonly environments: ReadonlyArray<AccessEnvironment> }) {
+export function NewPairingLink(props: {
+  readonly environments: ReadonlyArray<
+    Pick<AccessEnvironment, "environmentId" | "label" | "machine">
+  >;
+  readonly label: string;
+  readonly icon: "link" | "plus";
+}) {
   const gt = useGT();
   const navigation = useNavigation();
-  const label = gt`New pairing link`;
+  const { icon, label } = props;
   const open = (environmentId: EnvironmentId) =>
     navigation.navigate("SettingsPairingLink", { environmentId });
   const [first, ...rest] = props.environments;
   if (first === undefined) return null;
   if (rest.length === 0) {
-    return <ListActionRow icon="plus" label={label} onPress={() => open(first.environmentId)} />;
+    return <ListActionRow icon={icon} label={label} onPress={() => open(first.environmentId)} />;
   }
   return (
     <Menu
@@ -237,7 +245,7 @@ function NewPairingLink(props: { readonly environments: ReadonlyArray<AccessEnvi
         accessibilityLabel={label}
         className="active:opacity-60"
       >
-        <ListRowLayout icon="plus" label={label} />
+        <ListRowLayout icon={icon} label={label} />
       </Pressable>
     </Menu>
   );

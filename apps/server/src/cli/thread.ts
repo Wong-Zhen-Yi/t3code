@@ -1,5 +1,6 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
+import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import {
   NonBlankString,
   NonNegativeInt,
@@ -205,7 +206,7 @@ const ProjectListResult = Schema.Struct({
   nextCursor: Schema.NullOr(Schema.Int),
 });
 
-const ThreadLaunchResult = Schema.Struct({
+export const ThreadLaunchResult = Schema.Struct({
   threadId: ThreadId,
   projectId: ProjectId,
   runId: Schema.NullOr(RunId),
@@ -282,6 +283,7 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
     readonly baseDir: Option.Option<string>;
     readonly json: boolean;
     readonly clientLabel?: string;
+    readonly access?: AuthMcpClientAccess;
   },
   run: (tools: ThreadTools) => Effect.Effect<A, E, R>,
 ) {
@@ -302,9 +304,9 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
     const issued = yield* Effect.acquireRelease(
       environmentAuth.issueMcpClientSession({
         label: flags.clientLabel ?? "t3 thread cli",
-        // The CLI runs as the machine's owner. New threads still start at
-        // the project's default mode, never at this ceiling by default.
-        access: "full-access",
+        // Local commands run as the owner. Bridges accepting remote input
+        // can narrow the session itself, including sends to existing threads.
+        access: flags.access ?? "full-access",
         peerLink: false,
         client: { deviceType: "bot" },
       }),
@@ -744,7 +746,7 @@ const readFullText = Effect.fn("cli.thread.readFullText")(function* (
 });
 
 /** The run's last assistant message, or its last error when it did not complete. */
-const runResultText = Effect.fn("cli.thread.runResultText")(function* (
+export const runResultText = Effect.fn("cli.thread.runResultText")(function* (
   tools: ThreadTools,
   threadId: ThreadId,
   runId: RunId,
@@ -972,7 +974,7 @@ const finishRun = Effect.fn("cli.thread.finishRun")(function* (
   }
 });
 
-const titleFromMessage = (message: string) => {
+export const titleFromMessage = (message: string) => {
   const firstLine =
     message
       .trim()

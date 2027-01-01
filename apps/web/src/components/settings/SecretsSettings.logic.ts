@@ -1,4 +1,3 @@
-import { EasDeviceHostConfig, SimlockDeviceHostConfig } from "@t3tools/contracts/device";
 import {
   type ServerSettings,
   TextGeneratorConfig,
@@ -26,8 +25,6 @@ type SecretUseSettings = Pick<
   | "sourceControlHosts"
   | "usageLimitSources"
   | "textGenerators"
-  | "easDeviceHosts"
-  | "simlockDeviceHosts"
   | "cloudSpeechCredentials"
 >;
 
@@ -109,12 +106,6 @@ export function secretProviderUses(
         generator.label ?? generator.baseUrl,
         generator,
       ),
-    ),
-    ...settings.easDeviceHosts.flatMap((host) =>
-      uses({ settingsSchema: EasDeviceHostConfig }, `eas:${host.id}`, host.label, host),
-    ),
-    ...settings.simlockDeviceHosts.flatMap((host) =>
-      uses({ settingsSchema: SimlockDeviceHostConfig }, `simlock:${host.id}`, host.label, host),
     ),
     ...CloudSpeechProvider.literals.flatMap((provider) => {
       const credential = settings.cloudSpeechCredentials[provider];

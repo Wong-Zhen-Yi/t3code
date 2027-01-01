@@ -101,6 +101,7 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
 
   init {
     editor.setBackgroundColor(Color.TRANSPARENT)
+    editor.overScrollMode = OVER_SCROLL_NEVER
     editor.gravity = Gravity.TOP or Gravity.START
     editor.includeFontPadding = false
     editor.isSingleLine = false

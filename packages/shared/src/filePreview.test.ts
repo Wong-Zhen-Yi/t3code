@@ -3,8 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   filePreviewKind,
   decodeFilePreviewText,
-  epubPreviewRequest,
-  epubPreviewUrl,
+  hostedFilePreviewRequest,
+  hostedFilePreviewUrl,
   hostPreviewMimeTypeFromExtension,
   isWorkspaceFontPreviewPath,
   isWorkspaceImagePreviewPath,
@@ -14,30 +14,39 @@ import {
 } from "./filePreview.ts";
 
 describe("workspace file previews", () => {
-  it("passes only a same-origin signed file to the EPUB reader", () => {
-    const source = "https://code.example/api/assets/signed/Example.epub?version=1";
-    const viewer = new URL(epubPreviewUrl(source, "Example #1.epub")!);
-    expect(viewer.pathname).toBe("/epub-preview.html");
-    expect(viewer.search).toBe("");
-    expect(epubPreviewRequest(viewer)).toEqual({ src: source, name: "Example #1.epub" });
-    expect(epubPreviewUrl("file:///user/Example.epub", "Example.epub")).toBeNull();
-    viewer.hash = new URLSearchParams({ file: "/api/assets/../../admin" }).toString();
-    expect(epubPreviewRequest(viewer)).toBeNull();
-  });
+  it.each(["epub", "model"] as const)(
+    "passes only a same-origin signed file to the %s viewer",
+    (kind) => {
+      const format = kind === "model" ? "blend" : null;
+      const name = `Example #1.${format ?? "epub"}`;
+      const source = "https://code.example/api/assets/signed/Example?version=1";
+      const viewer = new URL(hostedFilePreviewUrl(kind, source, name)!);
+      expect(viewer.pathname).toBe(`/${kind}-preview.html`);
+      expect(viewer.search).toBe("");
+      expect(hostedFilePreviewRequest(viewer)).toEqual({ src: source, name, format });
+      expect(hostedFilePreviewUrl(kind, "file:///user/Example", name)).toBeNull();
+      const params = new URLSearchParams(viewer.hash.slice(1));
+      params.set("file", "/api/assets/../../admin");
+      viewer.hash = params.toString();
+      expect(hostedFilePreviewRequest(viewer)).toBeNull();
+    },
+  );
 
   it("does not split an emoji at the EPUB preview name limit", () => {
     const prefix = "a".repeat(299);
     const source = "https://code.example/api/assets/book.epub";
-    const split = new URL(epubPreviewUrl(source, `${prefix}📚.epub`)!);
-    const fits = new URL(epubPreviewUrl(source, `${prefix.slice(1)}📚.epub`)!);
+    const split = new URL(hostedFilePreviewUrl("epub", source, `${prefix}📚.epub`)!);
+    const fits = new URL(hostedFilePreviewUrl("epub", source, `${prefix.slice(1)}📚.epub`)!);
 
-    expect(epubPreviewRequest(split)?.name).toBe(prefix);
-    expect(epubPreviewRequest(fits)?.name).toBe(`${prefix.slice(1)}📚`);
+    expect(hostedFilePreviewRequest(split)?.name).toBe(prefix);
+    expect(hostedFilePreviewRequest(fits)?.name).toBe(`${prefix.slice(1)}📚`);
   });
 
   it.each([
     ["zip", "archive", "application/zip"],
     ["sqlite", "sqlite", "application/vnd.sqlite3"],
+    ["blend", "model", "application/x-blender"],
+    ["glb", "model", "model/gltf-binary"],
   ])("recognizes binary preview %s", (extension, kind, mimeType) => {
     const name = `files#draft/sample.${extension.toUpperCase()}`;
     for (const genericMime of [

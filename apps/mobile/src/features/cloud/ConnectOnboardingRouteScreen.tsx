@@ -76,7 +76,6 @@ function ConfiguredConnectOnboardingRouteScreen() {
       />
       <ScrollView
         nestedScrollEnabled
-        alwaysBounceVertical
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"

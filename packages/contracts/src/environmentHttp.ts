@@ -1246,19 +1246,28 @@ class EnvironmentWebhooksHttpApi extends HttpApiGroup.make("webhooks")
   .add(HttpApiEndpoint.get("webhookGet", WEBHOOK_PATH, webhookEndpoint))
   .annotate(HttpApi.RedactedNames, { params: ["token"] }) {}
 
+const tailscaleAuthErrors = [
+  EnvironmentAuthInvalidError,
+  EnvironmentTailscaleApprovalPendingError,
+  EnvironmentHttpForbiddenError,
+  EnvironmentRequestInvalidError,
+  EnvironmentInternalError,
+] as const;
+
 class EnvironmentTailscaleHttpApi extends HttpApiGroup.make("tailscale")
   .add(
     HttpApiEndpoint.post("auth", "/api/tailscale/auth", {
       headers: OptionalDpopProofHeaders,
       payload: TailscaleAuthBootstrapRequest,
       success: TailscaleAuthBootstrapResponse,
-      error: [
-        EnvironmentAuthInvalidError,
-        EnvironmentTailscaleApprovalPendingError,
-        EnvironmentHttpForbiddenError,
-        EnvironmentRequestInvalidError,
-        EnvironmentInternalError,
-      ],
+      error: tailscaleAuthErrors,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("browserSession", "/api/tailscale/browser-session", {
+      payload: Schema.Struct({}),
+      success: AuthBrowserSessionResult,
+      error: tailscaleAuthErrors,
     }),
   )
   .add(

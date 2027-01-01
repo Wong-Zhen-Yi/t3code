@@ -17,6 +17,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { downloadWithRetry, readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
 import {
   isFilePreviewDecodeError,
+  isHostedFilePreview,
   filePreviewKind,
   FILE_TEXT_PREVIEW_MAX_BYTES,
 } from "@t3tools/shared/filePreview";
@@ -133,8 +134,8 @@ export function useAttachmentDocument(input: {
   const resolve = useMessages();
   const richKind = filePreviewKind(input);
   const kind =
-    richKind === "epub" && !input.attachment && input.environmentId
-      ? "epub"
+    isHostedFilePreview(richKind) && !input.attachment && input.environmentId
+      ? richKind
       : filePreviewKind(input, { richDocuments: false });
   const delimiter = filePreviewDelimiter(input);
   const shareController = useRef<AbortController | null>(null);
@@ -230,7 +231,8 @@ export function useAttachmentDocument(input: {
     // Android sets no time limit, so a load over a connection that went silent never fails.
     const loaded = needsText
       ? content !== null || openNative
-      : loadError === null && (loadedRevision === revision || !["html", "epub"].includes(kind));
+      : loadError === null &&
+        (loadedRevision === revision || (kind !== "html" && !isHostedFilePreview(kind)));
     if (!loaded) reload();
   });
   const share = async () => {

@@ -417,7 +417,6 @@ export function IssuesScreen(
             progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
           />
         }
-        alwaysBounceVertical
         showsVerticalScrollIndicator={Platform.OS !== "android"}
         recycleItems
         renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}

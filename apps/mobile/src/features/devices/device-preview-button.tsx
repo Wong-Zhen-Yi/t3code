@@ -1,11 +1,10 @@
-import { Select, T, useGT, Var, plural, part } from "gt-react-native";
-import { Pressable, View } from "react-native";
+import { useGT } from "gt-react-native";
+import { Pressable } from "react-native";
 
 import { AppText } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 
 export function DevicePreviewButton(props: {
-  readonly count: number;
   readonly onPress: () => void;
   readonly compact?: boolean;
 }) {
@@ -14,14 +13,7 @@ export function DevicePreviewButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt`${plural(
-        { count: props.count },
-        {
-          "=1": "View device",
-          other: part`View ${{ count: props.count }} devices`,
-        },
-      )}`}
-      accessibilityHint={gt`Watch and control devices open in this thread`}
+      accessibilityLabel={gt`Devices`}
       onPress={props.onPress}
       className={
         compact
@@ -36,17 +28,7 @@ export function DevicePreviewButton(props: {
         type="monochrome"
       />
       {!compact ? (
-        <AppText className="font-t3-medium text-xs text-foreground">
-          <T>
-            <Select value={props.count === 1 ? "singular" : "other"} singular="One device open">
-              <Var>{props.count}</Var> devices open
-            </Select>
-          </T>
-        </AppText>
-      ) : props.count > 1 ? (
-        <View className="absolute right-1.5 top-1.5 min-w-4 items-center rounded-full bg-primary px-1">
-          <AppText className="text-2xs font-t3-bold text-primary-foreground">{props.count}</AppText>
-        </View>
+        <AppText className="font-t3-medium text-xs text-foreground">{gt`Devices`}</AppText>
       ) : null}
     </Pressable>
   );

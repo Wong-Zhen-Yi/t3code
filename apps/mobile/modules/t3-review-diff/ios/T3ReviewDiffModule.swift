@@ -69,10 +69,6 @@ public class T3ReviewDiffModule: Module {
         view.setScrollEnabled(enabled)
       }
 
-      Prop("bounces") { (view: T3ReviewDiffView, bounces: Bool) in
-        view.setBounces(bounces)
-      }
-
       Prop("refreshEnabled") { (view: T3ReviewDiffView, enabled: Bool) in
         view.setRefreshEnabled(enabled)
       }

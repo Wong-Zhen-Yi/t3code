@@ -14,6 +14,7 @@ import {
   decodeFilePreviewText,
   FILE_TEXT_PREVIEW_MAX_BYTES,
   isFilePreviewDecodeError,
+  isHostedFilePreview,
 } from "@t3tools/shared/filePreview";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -42,7 +43,7 @@ import { Markdown } from "../markdown/Markdown.tsx";
 import { attachmentViewer } from "./attachmentViewer.ts";
 import { AudioFilePreview } from "./AudioFilePreview.tsx";
 import { DelimitedFilePreview } from "./DelimitedFilePreview.tsx";
-import { EpubFilePreview } from "./EpubFilePreview.tsx";
+import { HostedFilePreview } from "./HostedFilePreview.tsx";
 import {
   ExternalFilePreview,
   FittedImage,
@@ -99,7 +100,7 @@ const attachmentTextAtom = Atom.family((key: { readonly url: string; readonly ra
 
 /**
  * apps/mobile's AttachmentFileScreen: full rich in-app previews for attachments
- * (text/source, Markdown, CSV/TSV, SVG, pinch-zoomable images, PDF, Video, Audio, EPUB, HTML, ZIP).
+ * (text/source, Markdown, CSV/TSV, SVG, pinch-zoomable images, PDF, Video, Audio, EPUB, 3D, HTML, ZIP).
  */
 export function ThreadAttachmentScreen() {
   const params = useRoute().params as DetailRoutes["ThreadAttachment"];
@@ -282,8 +283,13 @@ function AttachmentContent(props: {
             />
           ) : viewer === "audio" ? (
             <AudioFilePreview url={props.localAudioUrl ?? url} />
-          ) : viewer === "epub" ? (
-            <EpubFilePreview url={url} name={attachment.name} />
+          ) : isHostedFilePreview(viewer) ? (
+            <HostedFilePreview
+              kind={viewer}
+              url={url}
+              name={attachment.name}
+              mimeType={attachment.mimeType}
+            />
           ) : viewer === "html" ? (
             <HtmlFilePreview url={url} />
           ) : (

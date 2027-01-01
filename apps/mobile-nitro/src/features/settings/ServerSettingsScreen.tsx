@@ -111,6 +111,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "defaultRuntimeMode",
     "responseStreamingMode",
     "enableAgentBrowserAccess",
+    "enableAgentDeviceSimulatorAccess",
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleAfterDays",
     "sidebarAutoSettleKeepPullRequests",
@@ -757,6 +758,12 @@ export function ServerSettingsScreen() {
                 "globe",
                 m(msg("Agent browser access")),
                 m(msg("Let agents use the browser")),
+              )}
+              {switchRow(
+                "enableAgentDeviceSimulatorAccess",
+                "iphone",
+                m(msg("Agent device preview access")),
+                m(msg("Let agents control iPhone website previews")),
               )}
             </GroupedSection>
             {!projectSelected && autoSettleRef !== null ? (

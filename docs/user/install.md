@@ -63,6 +63,12 @@ If you haven't added the Extras bucket, run `scoop bucket add extras` before ins
 - **Arch Linux**: Update AUR packages with your AUR helper (`yay -Syu`).
 - **NixOS / Home Manager**: Add `pkgs.t3code` to `environment.systemPackages` or `home.packages` (`t3code-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
 
+### Open the app when you sign in
+
+On macOS, Windows, or a Linux desktop that supports XDG Autostart, turn on **Settings → General → Launch on startup**. This opens the app when you sign in to this computer. Use the same switch to turn it off. On macOS, approve the app in **System Settings → General → Login Items** if prompted.
+
+To keep the server running without opening the desktop app, see [Background service](./background-service.md).
+
 ### The `t3` command
 
 The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.

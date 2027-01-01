@@ -1,16 +1,15 @@
+import * as DeviceSimulator from "../deviceSimulator/DeviceSimulator.ts";
 import { expect, it } from "@effect/vitest";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { DeviceId } from "@t3tools/contracts/device";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { PreviewTabId } from "@t3tools/contracts/preview";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as NetService from "@t3tools/shared/Net";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -43,7 +42,6 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
-import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { FEEDBACK_CLI_CLIENT_LABEL } from "../feedback/FeedbackReport.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
@@ -2024,41 +2022,15 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         disabledTool,
       );
       const reads = McpToolAccess.reads(() => Effect.succeed({ ok: true }));
-      const pngBytes = new Uint8Array([
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
-      ]);
       const layerDevice = Layer.effect(
-        DeviceService.DeviceService,
-        Effect.map(DeviceService.DeviceService, (real) =>
-          DeviceService.DeviceService.of({
-            ...real,
-            locateSession: () => Effect.succeedNone,
-            sessionsForThread: (tid) =>
-              Effect.succeed([
-                {
-                  threadId: tid,
-                  hostId: "local",
-                  deviceId: DeviceId.make("phone"),
-                  platform: "ios",
-                  openedAt: "2026-10-23T00:00:00Z",
-                },
-              ]),
-            screenshot: () =>
-              Effect.succeed({
-                device: {
-                  hostId: "local",
-                  id: DeviceId.make("phone"),
-                  platform: "ios" as const,
-                  name: "iPhone",
-                  version: "18.0",
-                  booted: true,
-                  physical: false,
-                },
-                png: pngBytes,
-              }),
-          }),
-        ),
-      ).pipe(Layer.provide(DeviceService.layer.pipe(Layer.provide(NetService.layer))));
+        DeviceSimulator.DeviceSimulator,
+        Effect.map(DeviceSimulator.DeviceSimulator, (simulator) => ({
+          ...simulator,
+          screenshot: () =>
+            Effect.succeed({ mimeType: "image/png", width: 1, height: 1, data: "iVBORw0KGgo=" }),
+          snapshot: () => Effect.succeed('{"title":"Example"}'),
+        })),
+      ).pipe(Layer.provide(DeviceSimulator.layer));
       const serverLayer = McpHttpServer.layerMcpTransport(
         Layer.mergeAll(
           McpHttpServer.toolkitRegistration(
@@ -2162,10 +2134,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
       expect(yield* other.listed).toEqual([
         "delegate_task",
-        "device_close",
+        "device_act",
         "device_list",
         "device_open",
         "device_screenshot",
+        "device_snapshot",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
@@ -2201,13 +2174,13 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_search", { query: "remind me tomorrow" })).result
           ?.structuredContent,
       ).toEqual({
-        tools: [
+        tools: expect.arrayContaining([
           {
             name: "schedule_task",
             description: "Schedules a task.",
             inputSchema: expect.objectContaining({ type: "object" }),
           },
-        ],
+        ]),
       });
 
       // An oversized schema falls back to name + description so the whole response stays <= 8 KB, while small matches keep schemas.
@@ -2283,10 +2256,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(unknownToolCallArg.error?.message).toContain("Accepted arguments: name, arguments.");
       expect(yield* other.listed).toEqual([
         "delegate_task",
-        "device_close",
+        "device_act",
         "device_list",
         "device_open",
         "device_screenshot",
+        "device_snapshot",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",

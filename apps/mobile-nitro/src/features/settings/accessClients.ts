@@ -4,6 +4,7 @@ import {
   type AccessEnvironment,
   buildAccessClientRows,
   createAccessEnvironmentsAtom,
+  createPairingEnvironmentsAtom,
   type DeviceRevocation,
   deviceRevocationFailure,
   hasOpenAccessLinks,
@@ -51,6 +52,11 @@ const accessReads = {
 export const accessEnvironmentsAtom = createAccessEnvironmentsAtom({
   presentationsAtom: environmentPresentations.presentationsAtom,
   ...accessReads,
+});
+
+export const pairingEnvironmentsAtom = createPairingEnvironmentsAtom({
+  presentationsAtom: environmentPresentations.presentationsAtom,
+  sessionStateAtom: environmentSession.sessionStateAtom,
 });
 
 /** The clients of the environments the Settings filter shows, or of `everywhere`, as one list. */

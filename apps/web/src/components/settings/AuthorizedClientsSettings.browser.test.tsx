@@ -72,6 +72,7 @@ const renderHeader = (environmentId: EnvironmentId) =>
     <RegistryContext.Provider value={appAtomRegistry}>
       <CreatePairingLink
         environmentId={environmentId}
+        environmentLabel="Host"
         onPairingLinkCreated={() => {}}
         delegatableScopes={[]}
       />
@@ -89,6 +90,28 @@ describe("CreatePairingLink", () => {
     await expect.element(screen.getByRole("button", { name: "Create link" })).toBeDisabled();
   });
 
+  it("offers network setup before issuing a code for a local-only host", async () => {
+    setup([]);
+    state.createPairingCredential.mockReset();
+    const enable = vi.fn();
+    await using screen = await render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <CreatePairingLink
+          environmentId={localId}
+          environmentLabel="Studio PC"
+          initiallyOpen
+          onEnableNetworkAccess={enable}
+          onPairingLinkCreated={() => {}}
+          delegatableScopes={AuthStandardClientScopes}
+        />
+      </RegistryContext.Provider>,
+    );
+    await expect.element(screen.getByText(/access to Studio PC/)).toBeVisible();
+    await screen.getByRole("button", { name: "Enable network access" }).click();
+    expect(enable).toHaveBeenCalledTimes(1);
+    expect(state.createPairingCredential).not.toHaveBeenCalled();
+  });
+
   it("creates the link when Enter is pressed in the client label field", async () => {
     setup([]);
     state.createPairingCredential.mockReset();
@@ -97,6 +120,7 @@ describe("CreatePairingLink", () => {
       <RegistryContext.Provider value={appAtomRegistry}>
         <CreatePairingLink
           environmentId={localId}
+          environmentLabel="Host"
           onPairingLinkCreated={() => {}}
           delegatableScopes={[...AuthStandardClientScopes]}
         />

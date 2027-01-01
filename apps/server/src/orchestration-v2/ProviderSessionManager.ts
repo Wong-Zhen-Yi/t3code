@@ -677,7 +677,7 @@ export const layerWithOptions = (
               (entry) => entry.enableAgentBrowserAccess !== undefined,
             );
             const deviceOverridden = entries.some(
-              (entry) => entry.enableAgentDeviceAccess !== undefined,
+              (entry) => entry.enableAgentDeviceSimulatorAccess !== undefined,
             );
             if (browserOverridden || deviceOverridden) {
               const project = Option.isSome(projectService)
@@ -688,17 +688,14 @@ export const layerWithOptions = (
                   // Tool settings are keyed by id, so they apply without the project.
                   ...mcp,
                   browser: browserOverridden ? false : settings.enableAgentBrowserAccess,
-                  device:
-                    settings.enableDeviceSupport &&
-                    !deviceOverridden &&
-                    settings.enableAgentDeviceAccess,
+                  device: !deviceOverridden && settings.enableAgentDeviceSimulatorAccess,
                 };
             }
             const effective = resolveProjectSettings(settings, thread.projectId).settings;
             return {
               ...mcp,
               browser: effective.enableAgentBrowserAccess,
-              device: settings.enableDeviceSupport && effective.enableAgentDeviceAccess,
+              device: effective.enableAgentDeviceSimulatorAccess,
             };
           }).pipe(
             Effect.catch((cause) =>

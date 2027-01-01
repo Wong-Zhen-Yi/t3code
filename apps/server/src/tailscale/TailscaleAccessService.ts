@@ -11,6 +11,7 @@ import type {
 import {
   DEFAULT_T3_TAILSCALE_PORT,
   TailscalePeerRejectedError,
+  type TailscaleAuthorizedPeer,
   buildTailscaleControlSnapshot,
   discoverTailscaleEnvironments,
   executeTailscaleControl,
@@ -26,6 +27,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -33,6 +35,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as DirectEndpoints from "../environment/DirectEndpoints.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TailscaleTrustStore from "./TailscaleTrustStore.ts";
 
@@ -115,9 +119,38 @@ export function resolveAuthenticTailscalePeerIp(
   return null;
 }
 
+// The browser may only request a cookie for this socket's own tailnet origin. A Host
+// header, a proxy header or a same-site request from a neighboring app is insufficient.
+export function isDirectTailscaleBrowserRequest(request: HttpServerRequest.HttpServerRequest) {
+  const source = request.source as
+    | { readonly socket?: { readonly localAddress?: string; readonly localPort?: number } }
+    | undefined;
+  const socket = source?.socket;
+  if (!socket?.localAddress || !socket.localPort || request.headers.dpop !== undefined)
+    return false;
+  const ip = normalizeTailscaleRemoteIp(socket.localAddress);
+  if (!isTailscaleIpAddress(ip) || !isTailscaleIpAddress(extractRawSocketRemoteIp(request) ?? ""))
+    return false;
+  const address = ip.includes(":") ? `[${ip}]` : ip;
+  // Node leaves the protocol unset on plain HTTP sockets, including direct WireGuard routes.
+  const target = new URL(`${request.protocol ?? "http"}://${address}:${socket.localPort}`);
+  return (
+    request.headers.host === target.host &&
+    request.headers.origin === target.origin &&
+    request.headers["x-forwarded-host"] === undefined &&
+    request.headers["x-forwarded-proto"] === undefined &&
+    request.headers["x-forwarded-for"] === undefined &&
+    request.headers.forwarded === undefined
+  );
+}
+
 export class TailscaleAccessService extends Context.Service<
   TailscaleAccessService,
   {
+    readonly authenticateBrowserRequest: (input: {
+      readonly request: HttpServerRequest.HttpServerRequest;
+      readonly clientMetadata: AuthClientMetadata;
+    }) => Effect.Effect<EnvironmentAuth.BootstrapExchangeResult, TailscalePeerAuthError>;
     readonly authenticatePeerRequest: (input: {
       readonly request: HttpServerRequest.HttpServerRequest;
       readonly clientMetadata: AuthClientMetadata;
@@ -159,40 +192,68 @@ export const make = Effect.gen(function* () {
   const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
   const trustStore = yield* TailscaleTrustStore.TailscaleTrustStore;
   const whoisAuthorizer = yield* makeTailscaleWhoisAuthorizer;
+  const policy = yield* ManagedPolicy.ManagedPolicy;
+  // A concurrent revocation must either prevent issuance or see the newly issued session.
+  const withTrustLock = (yield* Semaphore.make(1)).withPermits(1);
+
+  const authorizePeer = Effect.fn("TailscaleAccessService.authorizePeer")(function* <A>(
+    request: HttpServerRequest.HttpServerRequest,
+    issue: (peer: TailscaleAuthorizedPeer) => Effect.Effect<A, TailscalePeerAuthError>,
+  ) {
+    const settings = yield* serverSettings.getSettings;
+    if (!settings.tailscaleAccessEnabled || !ManagedLimits.allowsRemoteClients(policy)) {
+      return yield* new TailscaleAccessDisabledError();
+    }
+    const peerIp = resolveAuthenticTailscalePeerIp(request);
+    if (peerIp === null) {
+      return yield* new TailscalePeerRejectedError({
+        reason: "not-tailscale-ip",
+        detail: "Connection did not arrive directly over Tailscale.",
+      });
+    }
+    const peer = yield* whoisAuthorizer.authorize(peerIp);
+    return yield* withTrustLock(
+      Effect.gen(function* () {
+        const decision = yield* trustStore.checkPeer(peer, settings.requireTailscaleDeviceApproval);
+        if (decision === "pending-approval") {
+          return yield* new TailscaleDeviceApprovalPendingError({
+            nodeId: peer.nodeId,
+            deviceName: peer.deviceName,
+          });
+        }
+        return { peer, session: yield* issue(peer) };
+      }),
+    );
+  });
+
+  const authenticateBrowserRequest: TailscaleAccessService["Service"]["authenticateBrowserRequest"] =
+    Effect.fn("TailscaleAccessService.authenticateBrowserRequest")(function* (input) {
+      if (!isDirectTailscaleBrowserRequest(input.request)) {
+        return yield* new TailscalePeerRejectedError({
+          reason: "not-tailscale-ip",
+          detail: "A same-origin request over Tailscale is required.",
+        });
+      }
+      const { session } = yield* authorizePeer(input.request, (peer) =>
+        serverAuth.issueTailscaleBrowserSession({
+          nodeId: peer.nodeId,
+          deviceName: peer.deviceName,
+          clientMetadata: input.clientMetadata,
+        }),
+      );
+      return session;
+    });
 
   const authenticatePeerRequest: TailscaleAccessService["Service"]["authenticatePeerRequest"] =
     Effect.fn("TailscaleAccessService.authenticatePeerRequest")(function* (input) {
-      const settings = yield* serverSettings.getSettings;
-      if (!settings.tailscaleAccessEnabled) {
-        return yield* new TailscaleAccessDisabledError();
-      }
-
-      const peerIp = resolveAuthenticTailscalePeerIp(input.request);
-      if (peerIp === null) {
-        return yield* new TailscalePeerRejectedError({
-          reason: "not-tailscale-ip",
-          detail: "Connection did not arrive directly over Tailscale.",
-        });
-      }
-
-      const peer = yield* whoisAuthorizer.authorize(peerIp);
-      const decision = yield* trustStore.checkPeer(peer, settings.requireTailscaleDeviceApproval);
-      if (decision === "pending-approval") {
-        return yield* new TailscaleDeviceApprovalPendingError({
-          nodeId: peer.nodeId,
-          deviceName: peer.deviceName,
-        });
-      }
-
-      const token = yield* serverAuth.issueTailscalePeerSession({
-        nodeId: peer.nodeId,
-        deviceName: peer.deviceName,
-        clientMetadata: {
-          ...input.clientMetadata,
-          label: input.clientMetadata.label ?? peer.deviceName,
-        },
-        ...(input.proof ? { proof: input.proof } : {}),
-      });
+      const { peer, session: token } = yield* authorizePeer(input.request, (verified) =>
+        serverAuth.issueTailscalePeerSession({
+          nodeId: verified.nodeId,
+          deviceName: verified.deviceName,
+          clientMetadata: input.clientMetadata,
+          ...(input.proof ? { proof: input.proof } : {}),
+        }),
+      );
 
       const [descriptor, endpoints] = yield* Effect.all(
         [
@@ -337,7 +398,7 @@ export const make = Effect.gen(function* () {
       trustedDevices: [...trust.approved],
       pendingDevices: [...trust.pending],
     };
-  });
+  }, withTrustLock);
 
   const dismissPendingDevice: TailscaleAccessService["Service"]["dismissPendingDevice"] = Effect.fn(
     "TailscaleAccessService.dismissPendingDevice",
@@ -352,6 +413,7 @@ export const make = Effect.gen(function* () {
   });
 
   return TailscaleAccessService.of({
+    authenticateBrowserRequest,
     authenticatePeerRequest,
     getStatus,
     runControl,

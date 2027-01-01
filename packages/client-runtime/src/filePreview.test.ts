@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vite-plus/test";
 import { FILE_TEXT_PREVIEW_MAX_BYTES } from "@t3tools/shared/filePreview";
 import { readFilePreviewResponse } from "./filePreview.ts";
+import { loadModel } from "./modelPreview/loadModel.ts";
+
+it("refuses external buffers and textures before a glTF preview opens them", async () => {
+  for (const reference of [
+    { buffers: [{ uri: "mesh.bin", byteLength: 4 }] },
+    { images: [{ uri: "https://example.com/texture.jpg" }] },
+  ]) {
+    const model = JSON.stringify({ asset: { version: "2.0" }, scenes: [{}], ...reference });
+    const src = URL.createObjectURL(new Blob([model]));
+    try {
+      await expect(loadModel(src, "gltf", new AbortController().signal)).rejects.toMatchObject({
+        code: "external",
+      });
+    } finally {
+      URL.revokeObjectURL(src);
+    }
+  }
+});
 
 describe("readFilePreviewResponse", () => {
   it("supports native AbortSignal implementations without throwIfAborted", async () => {

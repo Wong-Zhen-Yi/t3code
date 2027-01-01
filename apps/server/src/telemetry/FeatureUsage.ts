@@ -54,10 +54,13 @@ const COMMAND_FEATURES: {
  * closed enums in the contracts, so no path, id, or free text can reach analytics.
  * Thread launches are left out because `client.thread.started` counts them.
  */
-const METHOD_FEATURES: Readonly<Record<string, (payload: Payload) => FeatureUsage>> = {
+const METHOD_FEATURES: Readonly<Record<string, (payload: Payload) => FeatureUsage | undefined>> = {
   [WS_METHODS.terminalOpen]: () => ({ feature: "terminal.open" }),
   [WS_METHODS.previewOpen]: () => ({ feature: "preview.open" }),
-  [WS_METHODS.deviceOpen]: () => ({ feature: "device.open" }),
+  [WS_METHODS.deviceSimulatorAct]: (payload) =>
+    (payload.action as { _tag?: string } | undefined)?._tag === "open"
+      ? { feature: "device.open" }
+      : undefined,
   [WS_METHODS.shellOpenInEditor]: (payload) => use("editor.open", literal(payload, "editor")),
   [WS_METHODS.vcsCreateWorktree]: () => ({ feature: "worktree.create" }),
   [WS_METHODS.gitRunStackedAction]: (payload) =>

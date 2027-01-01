@@ -37,7 +37,7 @@ import * as Persistence from "../../src/platform/persistence.ts";
 import * as ManagedRelay from "../../src/relay/managedRelay.ts";
 import * as RpcHttp from "../../src/rpc/http.ts";
 import { fetchEnvironmentBoundedThreadSnapshot } from "../../src/state/boundedThreadSnapshotHttp.ts";
-import { resolveDeviceHubAccess } from "../../src/state/deviceHubAccess.ts";
+import { resolvePreviewMediaAccess } from "../../src/state/previewMediaAccess.ts";
 import {
   executeAuthenticatedEnvironmentHttpRequest,
   executeConnectedEnvironmentHttpRequest,
@@ -130,7 +130,7 @@ type LoaderKind =
 type CallKind =
   | LoaderKind
   | "thread-snapshot"
-  | "device-hub"
+  | "preview-media"
   | "connected-session"
   | "detached-session";
 type RuntimeAuthInput = {
@@ -226,7 +226,7 @@ type FetchOptions = {
   readonly threadId?: ThreadId;
   readonly timeoutMs?: number;
   readonly inRegistry?: boolean;
-  readonly hubBasePath?: string;
+  readonly basePath?: string;
 };
 type TokenExchangeArg =
   | Exclude<Parameters<FakeHost["setTokenExchangeBehavior"]>[0], { readonly gate: unknown }>
@@ -470,14 +470,14 @@ const buildCallSpec = Effect.fn("HttpAuthStory.buildCallSpec")(function* (
       effect: Effect.exit(loader.load(getStaleRelayPrepared(ctx, host), THREAD_ID)),
     };
   }
-  if (kind === "device-hub") {
+  if (kind === "preview-media") {
     return {
       starts,
       matchPath: (p: string) => p.startsWith("/api/auth/websocket-ticket"),
       effect: runInRuntime(
-        resolveDeviceHubAccess({
+        resolvePreviewMediaAccess({
           prepared: getStaleRelayPrepared(ctx, host),
-          hubBasePath: options.hubBasePath ?? "/api/preview-stream",
+          basePath: options.basePath ?? "/api/preview-stream",
         }),
       ),
     };

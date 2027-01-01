@@ -1,4 +1,7 @@
 import ExpoModulesCore
+#if canImport(T3NativeControls)
+import T3NativeControls
+#endif
 import UIKit
 
 private struct ReviewDiffNativeRow: Decodable, Sendable {
@@ -371,7 +374,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
   let onPressNotice = EventDispatcher()
   let onPullToRefresh = EventDispatcher()
 
-  private let pullRefreshControl = UIRefreshControl()
+  private let pullRefreshControl = T3PullToRefresh()
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -381,12 +384,10 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     scrollView.contentInsetAdjustmentBehavior = .never
     scrollView.delegate = self
     scrollView.clipsToBounds = true
-    scrollView.alwaysBounceVertical = true
-    scrollView.alwaysBounceHorizontal = false
+    scrollView.bounces = false
     scrollView.showsVerticalScrollIndicator = true
     scrollView.showsHorizontalScrollIndicator = false
     scrollView.backgroundColor = contentView.theme.background
-    pullRefreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
     addSubview(scrollView)
 
     contentView.backgroundColor = contentView.theme.background
@@ -930,18 +931,15 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
     scrollView.isScrollEnabled = enabled
   }
 
-  func setBounces(_ bounces: Bool) {
-    scrollView.bounces = bounces
-    scrollView.alwaysBounceVertical = bounces
-  }
-
   func setRefreshEnabled(_ enabled: Bool) {
-    if !enabled { pullRefreshControl.endRefreshing() }
-    scrollView.refreshControl = enabled ? pullRefreshControl : nil
-  }
-
-  @objc private func handlePullToRefresh() {
-    onPullToRefresh([:])
+    guard enabled else {
+      pullRefreshControl.detach()
+      return
+    }
+    pullRefreshControl.attach(to: scrollView) { [weak self] in
+      self?.onPullToRefresh([:])
+    }
+    syncRefreshControl()
   }
 
   func setRefreshing(_ refreshing: Bool) {
@@ -951,13 +949,7 @@ public final class T3ReviewDiffView: ExpoView, UIScrollViewDelegate {
 
   // Before rows draw, JS shows its own loading state; a refresh spinner above it would stack.
   private func syncRefreshControl() {
-    if wantsRefreshing && !rows.isEmpty {
-      if !pullRefreshControl.isRefreshing {
-        pullRefreshControl.beginRefreshing()
-      }
-    } else if pullRefreshControl.isRefreshing {
-      pullRefreshControl.endRefreshing()
-    }
+    pullRefreshControl.refreshing = wantsRefreshing && !rows.isEmpty
   }
 
   private func applyStyle() {

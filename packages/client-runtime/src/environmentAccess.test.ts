@@ -3,7 +3,11 @@ import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
 import { BearerConnectionProfile, type ConnectionRoute } from "./connection/catalog.ts";
-import { BearerConnectionTarget, RelayConnectionTarget } from "./connection/model.ts";
+import {
+  BearerConnectionTarget,
+  PrimaryConnectionTarget,
+  RelayConnectionTarget,
+} from "./connection/model.ts";
 import {
   canRevokeOtherClients,
   connectedPairingEndpoints,
@@ -103,12 +107,21 @@ describe("selectPairingShareOption", () => {
       preferenceKey: "desktop-core:lan:http",
       qrShareable: true,
     },
-  ];
+  ] as const;
 
   it("skips non-QR-shareable options in the fallback so the panel never opens on loopback", () => {
     expect(selectPairingShareOption(options, "tailscale-ip:gone", "nope")?.id).toBe(
       "tailscale-ip:http://100.84.12.7:4780",
     );
+  });
+
+  it("prefers Tailscale over LAN unless the user chose a shareable default or a specific route", () => {
+    const [loopback, tailnet, other, lan] = options;
+    const routes = [loopback, lan, tailnet, other];
+    expect(selectPairingShareOption(routes, null, null)).toBe(tailnet);
+    expect(selectPairingShareOption(routes, null, loopback.preferenceKey)).toBe(tailnet);
+    expect(selectPairingShareOption(routes, null, lan.preferenceKey)).toBe(lan);
+    expect(selectPairingShareOption(routes, other.id, lan.preferenceKey)).toBe(other);
   });
 });
 
@@ -162,6 +175,27 @@ describe("connectedPairingEndpoints", () => {
     ]);
   });
 
+  it("selects a reported Tailscale address over a LAN connection and keeps the token in the fragment", () => {
+    const saved = bearer("http://192.168.1.5:3773/");
+    const endpoints = connectedPairingEndpoints({
+      entry: { ...saved, enabled: true },
+      directEndpoints: [{ kind: "tailnet", httpBaseUrl: "http://100.80.1.2:3773/" }],
+      prepared: { target: saved.target, httpBaseUrl: "http://192.168.1.5:3773/" },
+      connectHttpBaseUrl: undefined,
+    });
+    const options = pairingShareOptions({
+      endpoints,
+      credential: "CODE",
+      hostedAppUrl: "https://app.t3.codes",
+    });
+    expect(selectPairingShareOption(options, null, null)?.url).toBe(
+      "http://100.80.1.2:3773/pair#token=CODE",
+    );
+    expect(selectPairingShareOption(options, options[0]!.id, null)?.url).toBe(
+      "http://192.168.1.5:3773/pair#token=CODE",
+    );
+  });
+
   it("offers nothing when the environment is only known by a loopback address", () => {
     const saved = bearer("http://127.0.0.1:3773/");
     expect(
@@ -172,5 +206,22 @@ describe("connectedPairingEndpoints", () => {
         connectHttpBaseUrl: undefined,
       }),
     ).toEqual([]);
+  });
+
+  it("keeps a self-hosted web link on the host that served the app", () => {
+    const target = new PrimaryConnectionTarget({
+      environmentId,
+      label: "Host",
+      httpBaseUrl: "https://host.example.ts.net/",
+      wsBaseUrl: "wss://host.example.ts.net/",
+    });
+    expect(
+      share({
+        entry: { target, profile: Option.none(), enabled: true },
+        prepared: { target, httpBaseUrl: target.httpBaseUrl },
+        directEndpoints: undefined,
+        connectHttpBaseUrl: undefined,
+      }),
+    ).toEqual(["https://host.example.ts.net/pair#token=CODE"]);
   });
 });

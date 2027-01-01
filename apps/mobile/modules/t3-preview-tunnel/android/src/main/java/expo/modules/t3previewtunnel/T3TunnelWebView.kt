@@ -60,6 +60,7 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
     val webView = WebView(context)
     // The profile must be set before anything else touches this WebView.
     WebViewCompat.setProfile(webView, profile)
+    webView.overScrollMode = OVER_SCROLL_NEVER
     // Keep the themed pane visible while the tunnel connects, without recoloring unstyled pages.
     webView.visibility = INVISIBLE
     webView.settings.javaScriptEnabled = true

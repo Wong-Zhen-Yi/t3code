@@ -173,6 +173,8 @@ function Clients({ environments, rows }: ReturnType<typeof useAccessClients>) {
       {empty === null ? null : <MatrixListRow key="empty" dimmed title={m(empty)} />}
       <NewPairingLink
         key="new"
+        icon="plus"
+        title={m(msg("New pairing link"))}
         environments={environments.filter(({ online, canCreateLink }) => online && canCreateLink)}
       />
     </EnvironmentMatrix>
@@ -180,16 +182,21 @@ function Clients({ environments, rows }: ReturnType<typeof useAccessClients>) {
 }
 
 /** Asks which environment the link is for, unless there is only one. */
-function NewPairingLink(props: { readonly environments: ReadonlyArray<AccessEnvironment> }) {
-  const m = useMessages();
+export function NewPairingLink(props: {
+  readonly environments: ReadonlyArray<
+    Pick<AccessEnvironment, "environmentId" | "label" | "machine">
+  >;
+  readonly title: string;
+  readonly icon: "link" | "plus";
+}) {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
-  const title = m(msg("New pairing link"));
+  const { icon, title } = props;
   const open = (environmentId: EnvironmentId) => navigation.push("PairingLink", { environmentId });
   const [first, ...rest] = props.environments;
   if (first === undefined) return null;
   return (
     <View>
-      <ActionRow icon="plus" title={title} onPress={() => open(first.environmentId)} />
+      <ActionRow icon={icon} title={title} onPress={() => open(first.environmentId)} />
       {rest.length === 0 ? null : (
         <MenuOverlay
           accessibilityTitle={title}

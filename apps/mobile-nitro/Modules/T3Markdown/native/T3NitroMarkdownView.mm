@@ -795,6 +795,16 @@ static void T3UpdateNestedViewports(UIView *view, ENRMVisibleArea *area, BOOL fo
   }
 }
 
+// Code, table and math blocks each wrap their content in a horizontal scroll view.
+static void T3DisableSegmentOverscroll(UIView *segment)
+{
+  for (UIView *child in segment.subviews) {
+    if ([child isKindOfClass:[UIScrollView class]]) {
+      ((UIScrollView *)child).bounces = NO;
+    }
+  }
+}
+
 static void T3VisitQuoteText(NSArray<UIView *> *views, id<UITextViewDelegate> delegate)
 {
   for (UIView *view in views) {
@@ -802,6 +812,8 @@ static void T3VisitQuoteText(NSArray<UIView *> *views, id<UITextViewDelegate> de
       ((EnrichedMarkdownInternalText *)view).textView.delegate = delegate;
     } else if ([view isKindOfClass:[ENRMBlockquoteContainerView class]]) {
       T3VisitQuoteText(((ENRMBlockquoteContainerView *)view).segmentViews, delegate);
+    } else if (delegate) {
+      T3DisableSegmentOverscroll(view);
     }
   }
 }
@@ -809,6 +821,7 @@ static void T3VisitQuoteText(NSArray<UIView *> *views, id<UITextViewDelegate> de
 - (void)attachSegmentView:(UIView *)view
 {
   __weak T3NitroMarkdownView *weakSelf = self;
+  T3DisableSegmentOverscroll(view);
   if ([view isKindOfClass:[EnrichedMarkdownInternalText class]]) {
     EnrichedMarkdownInternalText *text = (EnrichedMarkdownInternalText *)view;
     if (text.config != _config) {

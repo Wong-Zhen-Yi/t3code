@@ -74,6 +74,7 @@ private class PagingGalleryScrollView(context: Context) : HorizontalScrollView(c
   var onPageChange: Callback<(index: Double) -> Unit>? = null
 
   init {
+    overScrollMode = OVER_SCROLL_NEVER
     isHorizontalScrollBarEnabled = false
     isFillViewport = true
     addView(

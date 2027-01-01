@@ -116,3 +116,15 @@ index c51515507544fb7a56f029fff8ea2b1ee35cbe9d..0734562c2dc1b00f1b764613e3f3c5b4
      }
  
      private fun linksFor(docPage: Int): List<PageLinkHit> = links.getOrPut(docPage) {
+diff --git a/ios/RNPDFPdf/RNPDFPdfView.mm b/ios/RNPDFPdf/RNPDFPdfView.mm
+--- a/ios/RNPDFPdf/RNPDFPdfView.mm
++++ b/ios/RNPDFPdf/RNPDFPdfView.mm
+@@ -467,6 +467,8 @@
+   BOOL interactive = !_singlePage;
+   _pdfView.userInteractionEnabled = interactive;
+   UIScrollView *scroll = [self scrollView];
++  scroll.bounces = NO;
++  scroll.bouncesZoom = NO;
+   scroll.scrollEnabled = _scrollEnabled && interactive;
+   scroll.showsHorizontalScrollIndicator = _showsHorizontalIndicator;
+   scroll.showsVerticalScrollIndicator = _showsVerticalIndicator;

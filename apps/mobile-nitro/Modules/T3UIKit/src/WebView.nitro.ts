@@ -26,7 +26,7 @@ export declare class WebView extends View {
   javaScriptEnabled: boolean;
   /** No cookies, storage or cache outlive the view. */
   ephemeral: boolean;
-  /** Inside a scrolling list: no bounce, scroll indicators or safe-area content inset. */
+  /** Inside a scrolling list: no scroll indicators or safe-area content inset. */
   nested: boolean;
   scrollEnabled: boolean;
   /** Runs in the top frame once each document has loaded. */

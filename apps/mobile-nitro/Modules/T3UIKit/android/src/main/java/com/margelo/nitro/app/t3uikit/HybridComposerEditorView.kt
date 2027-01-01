@@ -489,6 +489,7 @@ class ComposerEditText(context: Context) : EditText(context) {
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
   init {
+    overScrollMode = OVER_SCROLL_NEVER
     background = null
     includeFontPadding = false
     gravity = Gravity.CENTER_VERTICAL or Gravity.START

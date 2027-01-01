@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isHostedFilePreview } from "@t3tools/shared/filePreview";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
@@ -8,7 +9,7 @@ import type { useAttachmentDocument } from "../../lib/attachmentDocument";
 import { HtmlRenderWebView } from "../threads/HtmlRenderWebView";
 import { AudioFilePreview } from "./AudioFilePreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
-import { EpubFilePreview } from "./EpubFilePreview";
+import { HostedFilePreview } from "./HostedFilePreview";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { SourceFileSurface } from "./SourceFileSurface";
@@ -34,7 +35,7 @@ export function AttachmentDocumentBody(props: {
     | "retry"
     | "revision"
   > &
-    Partial<Pick<ReturnType<typeof useAttachmentDocument>, "loadEvents">>;
+    Partial<Pick<ReturnType<typeof useAttachmentDocument>, "loadEvents" | "resource">>;
   readonly name: string;
   readonly environmentId: EnvironmentId | null;
   readonly onCite?: ((text: string) => boolean) | undefined;
@@ -92,12 +93,14 @@ export function AttachmentDocumentBody(props: {
     );
   }
   if (!document.uri) return null;
-  if (document.kind === "epub")
+  if (isHostedFilePreview(document.kind))
     return (
-      <EpubFilePreview
+      <HostedFilePreview
         key={document.uri}
+        kind={document.kind}
         uri={document.uri}
         name={props.name}
+        mimeType={document.resource?.mimeType}
         {...document.loadEvents}
       />
     );

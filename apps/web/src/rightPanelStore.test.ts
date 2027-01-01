@@ -1,4 +1,4 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -166,91 +166,24 @@ describe("rightPanelStore", () => {
     ).toEqual(["device", "diff", pr.id]);
   });
 
-  it("gives each host/device its own tab and preserves renamed tabs", () => {
-    const store = useRightPanelStore.getState();
-    const android = {
-      hostId: "nucbox",
-      deviceId: "emulator-5580",
-      name: "Pixel",
-      platform: "android",
-    } as const;
-    const ios = { hostId: "macmini", deviceId: "ios-1", name: "iPhone", platform: "ios" } as const;
-    store.open(refA, "device");
-    store.openDevice(refA, android);
-    store.open(refA, "device");
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
-    ).toHaveLength(2);
-    store.openDevice(refA, ios);
-    let state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    expect(state.surfaces.map((surface) => surface.id)).toEqual([
-      "device:nucbox:emulator-5580",
-      "device:macmini:ios-1",
-    ]);
-    store.renameDevice(refA, "device:nucbox:emulator-5580", "Android test", "Device");
-    store.openDevice(refA, android);
-    state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    expect(state.surfaces).toHaveLength(2);
-    expect(state.surfaces[0]).toMatchObject({ title: "Android test", target: android });
-    expect(state.activeSurfaceId).toBe("device:nucbox:emulator-5580");
-    store.closeSurface(refA, state.activeSurfaceId!);
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
-    ).toEqual([expect.objectContaining({ target: ios })]);
-  });
-
-  it("keeps device tabs dismissed across reload after closing one", () => {
-    const store = useRightPanelStore.getState();
-    const target = {
-      hostId: "nucbox",
-      deviceId: "emulator-5580",
-      name: "Pixel",
-      platform: "android",
-    } as const;
-    store.open(refA, "files");
-    store.openDevice(refA, target);
-    store.closeSurface(refA, "device:nucbox:emulator-5580");
-
-    const persisted = JSON.parse(
-      JSON.stringify({ byThreadKey: useRightPanelStore.getState().byThreadKey }),
-    );
-    useRightPanelStore.setState(migratePersistedRightPanelState(persisted));
-    store.openDevice(refA, target, true);
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.some(
-        (surface) => surface.kind === "device",
-      ),
-    ).toBe(false);
-    store.openDevice(refA, target);
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.some(
-        (surface) => surface.kind === "device",
-      ),
-    ).toBe(true);
-  });
-
-  it("closes a stopped device's tabs in that environment without dismissing them", () => {
-    const store = useRightPanelStore.getState();
-    const target = {
-      hostId: "nucbox",
-      deviceId: "emulator-5580",
-      name: "Pixel",
-      platform: "android",
-    } as const;
-    const otherEnv = scopeThreadRef("env-2" as EnvironmentId, ThreadId.make("thread-A"));
-    for (const ref of [refA, refB, otherEnv]) store.openDevice(ref, target);
-    store.closeStoppedDevice("env-1", target);
-    const deviceIds = (ref: typeof refA) =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).surfaces.map(
-        (surface) => surface.id,
-      );
-    expect([deviceIds(refA), deviceIds(refB), deviceIds(otherEnv)]).toEqual([
-      [],
-      [],
-      ["device:nucbox:emulator-5580"],
-    ]);
-    store.openDevice(refA, target, true);
-    expect(deviceIds(refA)).toEqual(["device:nucbox:emulator-5580"]);
+  it("migrates saved native device tabs into one website preview tab", () => {
+    const restored = migratePersistedRightPanelState({
+      byThreadKey: {
+        [scopedThreadKey(refA)]: {
+          isOpen: true,
+          activeSurfaceId: "device:second",
+          surfaces: [
+            { id: "device:first", kind: "device" },
+            { id: "device:second", kind: "device", title: "Preview" },
+          ],
+        },
+      },
+    });
+    expect(selectThreadRightPanelState(restored.byThreadKey, refA)).toMatchObject({
+      isOpen: true,
+      activeSurfaceId: "device",
+      surfaces: [{ id: "device", kind: "device", title: "Preview" }],
+    });
   });
 
   const completedDiff = { kind: "diff", turnId: RunId.make("turn-1") } as const;

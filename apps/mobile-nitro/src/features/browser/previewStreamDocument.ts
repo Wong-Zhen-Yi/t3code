@@ -1,4 +1,4 @@
-import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
+import type { PreviewMediaAccess } from "@t3tools/client-runtime/preview/media-access";
 import type { PreviewStreamHostSetup } from "@t3tools/contracts/preview";
 import type {
   PreviewStreamControl,
@@ -8,7 +8,7 @@ import type {
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 
 export interface PreviewStreamConfiguration {
-  readonly access: DeviceHubAccess;
+  readonly access: PreviewMediaAccess;
   readonly threadId: string;
   readonly tabId: string;
   readonly interactive: boolean;

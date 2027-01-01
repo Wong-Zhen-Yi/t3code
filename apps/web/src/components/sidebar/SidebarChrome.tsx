@@ -2,6 +2,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
+  QrCodeIcon,
   SettingsIcon,
   GiftIcon,
 } from "lucide-react";
@@ -11,6 +12,7 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
@@ -34,6 +36,9 @@ import {
 } from "../SidebarStageBackdrop";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { CREATE_LINK_TARGET, pairingEnvironmentsAtom } from "../settings/accessEnvironments";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   SidebarFooter,
   SidebarMenu,
@@ -368,6 +373,48 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
+function SidebarPairDevice() {
+  const hosts = useAtomValue(pairingEnvironmentsAtom);
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const gt = useGT();
+  const first = hosts[0];
+  if (!first) return null;
+
+  const open = (machine: EnvironmentId) => {
+    if (isMobile) setOpenMobile(false);
+    void navigate({ to: "/settings/access", search: { machine }, hash: CREATE_LINK_TARGET });
+  };
+  const label = gt`Pair a device`;
+  const content = (
+    <>
+      <QrCodeIcon aria-hidden />
+      <span>{label}</span>
+    </>
+  );
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        {hosts.length === 1 ? (
+          <SidebarMenuButton onClick={() => open(first.environmentId)}>{content}</SidebarMenuButton>
+        ) : (
+          <Menu>
+            <MenuTrigger render={<SidebarMenuButton />}>{content}</MenuTrigger>
+            <MenuPopup side="top" align="start" aria-label={label}>
+              {hosts.map((host) => (
+                <MenuItem key={host.environmentId} onClick={() => open(host.environmentId)}>
+                  <EnvironmentMachineIcon aria-hidden kind={host.machine} className="size-3.5" />
+                  <span dir="auto">{host.label}</span>
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        )}
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
 }: {
@@ -379,6 +426,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
+        <SidebarPairDevice />
       </div>
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />

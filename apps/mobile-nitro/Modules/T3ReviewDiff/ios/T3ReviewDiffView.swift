@@ -1,3 +1,4 @@
+internal import NitroUIRenderer
 internal import UIKit
 
 /// Stands in for Expo's EventDispatcher; the hybrid view forwards each payload to its JS callback.
@@ -383,7 +384,7 @@ final class T3ReviewDiffView: UIView, UIScrollViewDelegate {
   let onPressNotice = ReviewDiffEvent()
   let onPullToRefresh = ReviewDiffEvent()
 
-  private let pullRefreshControl = UIRefreshControl()
+  private let pullRefreshControl = T3PullToRefresh()
 
   init() {
     super.init(frame: .zero)
@@ -393,12 +394,10 @@ final class T3ReviewDiffView: UIView, UIScrollViewDelegate {
     scrollView.contentInsetAdjustmentBehavior = .never
     scrollView.delegate = self
     scrollView.clipsToBounds = true
-    scrollView.alwaysBounceVertical = true
-    scrollView.alwaysBounceHorizontal = false
+    scrollView.bounces = false
     scrollView.showsVerticalScrollIndicator = true
     scrollView.showsHorizontalScrollIndicator = false
     scrollView.backgroundColor = contentView.theme.background
-    pullRefreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
     addSubview(scrollView)
 
     contentView.backgroundColor = contentView.theme.background
@@ -938,28 +937,18 @@ final class T3ReviewDiffView: UIView, UIScrollViewDelegate {
     scrollView.isScrollEnabled = enabled
   }
 
-  func setBounces(_ bounces: Bool) {
-    scrollView.bounces = bounces
-    scrollView.alwaysBounceVertical = bounces
-  }
-
   func setRefreshEnabled(_ enabled: Bool) {
-    if !enabled { pullRefreshControl.endRefreshing() }
-    scrollView.refreshControl = enabled ? pullRefreshControl : nil
-  }
-
-  @objc private func handlePullToRefresh() {
-    onPullToRefresh([:])
+    if enabled {
+      pullRefreshControl.attach(to: scrollView) { [weak self] in
+        self?.onPullToRefresh([:])
+      }
+    } else {
+      pullRefreshControl.detach()
+    }
   }
 
   func setRefreshing(_ refreshing: Bool) {
-    if refreshing {
-      if !pullRefreshControl.isRefreshing {
-        pullRefreshControl.beginRefreshing()
-      }
-    } else if pullRefreshControl.isRefreshing {
-      pullRefreshControl.endRefreshing()
-    }
+    pullRefreshControl.refreshing = refreshing
   }
 
   private func applyStyle() {

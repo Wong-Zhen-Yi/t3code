@@ -213,7 +213,7 @@ export function detailScreens(m: MessageResolver) {
       <DetailStack.Screen
         name="ThreadDevicePreview"
         component={DevicePreviewScreen}
-        options={{ title: m(msg({ context: "screen title" })`Devices`), headerShown: false }}
+        options={{ title: m(msg({ context: "screen title" })`Devices`), headerShown: true }}
       />
       <DetailStack.Screen
         name="ThreadLocalPreview"

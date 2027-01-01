@@ -46,7 +46,7 @@ final class ImageGalleryHostView: UIView, UIScrollViewDelegate {
     pager.isPagingEnabled = true
     pager.showsHorizontalScrollIndicator = false
     pager.showsVerticalScrollIndicator = false
-    pager.bounces = true
+    pager.bounces = false
     pager.delegate = self
     addSubview(pager)
   }
@@ -136,7 +136,8 @@ private final class ZoomableImagePage: UIScrollView, UIScrollViewDelegate {
     maximumZoomScale = 5.0
     showsHorizontalScrollIndicator = false
     showsVerticalScrollIndicator = false
-    bouncesZoom = true
+    bounces = false
+    bouncesZoom = false
     contentInsetAdjustmentBehavior = .never
 
     imageView.contentMode = .scaleAspectFit

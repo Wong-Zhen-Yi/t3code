@@ -46,7 +46,7 @@ const PreviewPanel = lazyPanel(async () => ({
 }));
 const DiffPanel = lazyPanel(() => import("../DiffPanel"));
 const DevicePanel = lazyPanel(async () => ({
-  default: (await import("../device/DevicePanel")).DevicePanel,
+  default: (await import("../device/DeviceSimulatorPanel")).DeviceSimulatorPanel,
 }));
 const FilePreviewPanel = lazyPanel(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
@@ -441,17 +441,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
     case "device":
       return (
         <Suspense fallback={null}>
-          <DevicePanel
-            mode="embedded"
-            threadRef={threadRef}
-            key={surface.id}
-            surface={surface}
-            visible={visible}
-            onDismissSetup={() => {
-              props.onCloseSurface(surface);
-              useRightPanelStore.getState().show(threadRef);
-            }}
-          />
+          <DevicePanel threadRef={threadRef} key={surface.id} visible={visible} />
         </Suspense>
       );
     case "files":

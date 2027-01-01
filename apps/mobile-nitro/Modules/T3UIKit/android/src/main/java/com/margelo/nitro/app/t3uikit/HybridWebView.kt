@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
@@ -120,6 +121,7 @@ private constructor(
 
   @SuppressLint("SetJavaScriptEnabled")
   private fun configureWebView() {
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
     webView.setBackgroundColor(Color.TRANSPARENT)
     webView.settings.apply {
       javaScriptEnabled = this@HybridWebView.javaScriptEnabled

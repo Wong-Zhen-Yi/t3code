@@ -110,7 +110,6 @@ import {
   useOptionalSplitView,
 } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useDeviceSupportEnabled, useThreadDevicePreviewCount } from "../../state/device.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { usePromptSuggestion } from "./usePromptSuggestion.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
@@ -880,12 +879,6 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     threadId,
     enabled: serverBrowserEnabled,
   });
-  const deviceSupportEnabled = useDeviceSupportEnabled(environmentId);
-  const devicePreviewCount = useThreadDevicePreviewCount({
-    environmentId,
-    threadId,
-    enabled: deviceSupportEnabled,
-  });
   const openBrowserPreviewScreen = useOpenBrowserPreview(environmentId, threadId);
   const openBrowserPreview = () => {
     if (canUseInspectorColumn) toggleInspectorMode("browser");
@@ -1024,22 +1017,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             key: "device",
             title: m(msg({ context: "screen title" })`Devices`),
             headerShown: false,
-            render: () => (
-              <DevicePreviewScreen
-                inspector={{
-                  environmentId,
-                  threadId,
-                  onClose: () => split?.hideInspector(),
-                  onMaximize: (deviceKey) => {
-                    navigation.push("ThreadDevicePreview", {
-                      environmentId,
-                      threadId,
-                      ...(deviceKey === null ? {} : { deviceKey }),
-                    });
-                  },
-                }}
-              />
-            ),
+            render: () => <DevicePreviewScreen inspector={{ environmentId, threadId }} />,
           },
           ...(previewTarget === null
             ? []
@@ -1157,13 +1135,11 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             systemImage: "exclamationmark.triangle",
           },
         ]),
-    ...(devicePreviewCount > 0 && inspectorPreview === undefined
+    ...(inspectorPreview === undefined
       ? [
           {
             id: "devices",
-            title: m(
-              msg`${plural({ count: devicePreviewCount }, { "=1": "View device", other: part`View ${{ count: devicePreviewCount }} devices` })}`,
-            ),
+            title: m(msg("Devices")),
             systemImage: "iphone",
           },
         ]

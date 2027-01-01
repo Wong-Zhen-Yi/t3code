@@ -419,9 +419,8 @@ private final class T3ImageViewerPage: UIView, UIScrollViewDelegate {
     scroll.showsHorizontalScrollIndicator = false
     scroll.contentInsetAdjustmentBehavior = .never
     scroll.decelerationRate = .fast
-    scroll.alwaysBounceVertical = false
-    scroll.alwaysBounceHorizontal = false
-    scroll.bouncesZoom = true
+    scroll.bounces = false
+    scroll.bouncesZoom = false
     addSubview(scroll)
     imageView.contentMode = .scaleAspectFill
     imageView.clipsToBounds = true
@@ -657,7 +656,7 @@ final class T3ImageViewerController: UIViewController, UIScrollViewDelegate, UIG
     pager.showsHorizontalScrollIndicator = false
     pager.showsVerticalScrollIndicator = false
     pager.contentInsetAdjustmentBehavior = .never
-    pager.alwaysBounceVertical = false
+    pager.bounces = false
     pager.delegate = self
     pager.isHidden = true
     view.addSubview(pager)

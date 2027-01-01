@@ -2,11 +2,14 @@ import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AuthAdministrativeClientScopes,
+  AuthStandardClientScopes,
+  authScopeResponse,
   connectDeviceVerificationCode,
 } from "@t3tools/contracts/auth";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
@@ -138,6 +141,40 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           }),
         ),
       ),
+    );
+
+    it.effect("revoking a Tailscale peer ends its browser and native sessions together", () =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const peer = { nodeId: "phone", deviceName: "My phone", clientMetadata: requestMetadata };
+        const browser = yield* auth.issueTailscaleBrowserSession(peer);
+        const native = yield* auth.issueTailscalePeerSession(peer);
+        const other = yield* auth.issueTailscaleBrowserSession({ ...peer, nodeId: "laptop" });
+        const cookie = makeCookieRequest(sessions.cookieName, browser.sessionToken);
+        const session = yield* auth.authenticateHttpRequest(cookie);
+        expect(session.method).toBe("browser-session-cookie");
+        expect(session.scopes).toEqual(AuthStandardClientScopes);
+        expect(browser.response).toEqual({
+          authenticated: true,
+          ...authScopeResponse(AuthStandardClientScopes),
+          sessionMethod: "browser-session-cookie",
+          expiresAt: DateTime.add(yield* DateTime.now, { days: 30 }),
+        });
+        expect(yield* auth.listPairingLinks()).toEqual([]);
+        const disconnected = yield* sessions
+          .awaitInvalidation(session.sessionId)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+
+        expect(yield* auth.revokeTailscalePeerSessions(peer.nodeId)).toBe(2);
+        yield* Fiber.join(disconnected);
+        expect((yield* auth.getSessionState(cookie)).authenticated).toBe(false);
+        expect(
+          (yield* auth.getSessionState(makeBearerRequest(native.access_token))).authenticated,
+        ).toBe(false);
+        const otherCookie = makeCookieRequest(sessions.cookieName, other.sessionToken);
+        expect((yield* auth.getSessionState(otherCookie)).authenticated).toBe(true);
+      }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
     it.effect("prefers a bearer token over a stale legacy cookie", () =>

@@ -257,6 +257,7 @@ private constructor(
         gravity = Gravity.CENTER_HORIZONTAL
       }
       val scrollView = ScrollView(context).apply {
+        overScrollMode = View.OVER_SCROLL_NEVER
         isFillViewport = true
         addView(
           container,

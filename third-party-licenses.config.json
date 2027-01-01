@@ -1,6 +1,13 @@
 {
   "customNotices": [
     {
+      "name": "Hermes Agent Discord adapter",
+      "bundles": ["server"],
+      "license": "MIT",
+      "sourceUrl": "https://github.com/NousResearch/hermes-agent/tree/5f3d6a8a27b4bb45f6d46a941b1ba4f5636de43c/plugins/platforms/discord",
+      "noticeFile": "third-party-licenses/hermes-agent.txt"
+    },
+    {
       "bundles": ["desktop", "mobile"],
       "license": "MIT",
       "name": "Apple Speech engine (adapted from @react-native-ai/apple)",
@@ -87,42 +94,6 @@
           "preamble": [
             "The bundled snap-shot-click.mp3 is derived from Contarex camera shutter.wav by Tonik1105:\nhttps://freesound.org/people/Tonik1105/sounds/520684/\n\nThe original sound is dedicated to the public domain under CC0 1.0 Universal."
           ]
-        }
-      ]
-    },
-    {
-      "bundles": ["device-tools"],
-      "includeInBundles": ["mobile", "web"],
-      "license": "MIT",
-      "name": "agent-device",
-      "sourceUrl": "https://github.com/callstack/agent-device",
-      "generatedNotices": [
-        {
-          "licenseId": "MIT",
-          "copyrights": ["Copyright (c) 2026 Callstack"]
-        }
-      ]
-    },
-    {
-      "bundles": ["device-tools"],
-      "includeInBundles": ["mobile", "web"],
-      "license": "MIT AND Apache-2.0 AND BSD-3-Clause",
-      "name": "expo-device-hub",
-      "sourceUrl": "https://github.com/expo/expo-device-hub",
-      "generatedNotices": [
-        {
-          "licenseId": "MIT",
-          "copyrights": ["Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)"]
-        },
-        {
-          "licenseId": "Apache-2.0",
-          "preamble": [
-            "This distribution includes software from the original serve-sim project, created and open-sourced by Evan Bacon:\nhttps://github.com/EvanBacon/serve-sim\n\nOriginal work copyright 2026 Evan Bacon. This fork contains modifications by Expo and other contributors."
-          ]
-        },
-        {
-          "licenseId": "BSD-3-Clause",
-          "copyrights": ["Copyright (c) 2011, The WebRTC project authors. All rights reserved."]
         }
       ]
     },
@@ -229,6 +200,24 @@
     }
   ],
   "packageOverrides": [
+    {
+      "name": "@sapphire/async-queue",
+      "version": "1.5.5",
+      "sourceUrl": "https://github.com/sapphiredev/utilities/tree/36268acb83cc613e06836f6ebbdafeeba99c2365/packages/async-queue",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright © 2020 The Sapphire Community and its contributors"]
+      }
+    },
+    {
+      "name": "@sapphire/snowflake",
+      "version": "3.5.5",
+      "sourceUrl": "https://github.com/sapphiredev/utilities/tree/dd52b66fc63099b2f95163eebd4df23c26b1cd16/packages/snowflake",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright © 2020 The Sapphire Community and its contributors"]
+      }
+    },
     {
       "name": "@microsoft/copilot-sdk",
       "version": "2.0.16",

@@ -93,6 +93,7 @@ import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import {
   WorktreePreparingHeader,
   WorktreeSetupCard,
@@ -4626,7 +4627,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const autoLoadThreadKeyRef = useRef(feedThreadKey);
   const autoLoadSettleFrameRef = useRef<number | null>(null);
-  const isDraggingRef = useRef(false);
   const keyboardDismissDragOriginRef = useRef<number | null>(null);
   const reflowScrollPendingRef = useRef(false);
   const reflowSettleFrameRef = useRef<number | null>(null);
@@ -4959,13 +4959,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       keyboardDismissDragOriginRef.current = null;
       void KeyboardController.dismiss();
     }
-    if (props.historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
-      const normalizedOffset = nativeEvent.contentOffset.y + contentTopInsetOffset;
-      dispatchHistoryAutoLoad(
-        isDraggingRef.current && normalizedOffset < -1 ? "intent-up" : "scroll",
-        nativeEvent,
-      );
-    }
+    dispatchHistoryAutoLoad("scroll", nativeEvent);
   };
   const handleTotalSizeChange = () => {
     handleMetricsChange();
@@ -5008,7 +5002,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }) => {
       if (autoLoadThreadKeyRef.current !== snapshot.threadKey) {
         autoLoadThreadKeyRef.current = snapshot.threadKey;
-        isDraggingRef.current = false;
         reflowScrollPendingRef.current = false;
         if (autoLoadSettleFrameRef.current !== null) {
           cancelAnimationFrame(autoLoadSettleFrameRef.current);
@@ -5622,8 +5615,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }}
             onItemSizeChanged={handleItemSizeChanged}
             onScroll={handleScroll}
+            // A short thread can already be at the top. Its header shows the loading state.
+            refreshControl={
+              Platform.OS === "ios" ? (
+                <RefreshControl
+                  enabled={historyHasMore}
+                  refreshing={false}
+                  onRefresh={() => dispatchHistoryAutoLoad("intent-up")}
+                />
+              ) : undefined
+            }
             onScrollBeginDrag={(event) => {
-              isDraggingRef.current = true;
               keyboardDismissDragOriginRef.current =
                 Platform.OS === "ios" && KeyboardController.isVisible()
                   ? event.nativeEvent.contentOffset.y
@@ -5637,7 +5639,6 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               }
             }}
             onScrollEndDrag={() => {
-              isDraggingRef.current = false;
               keyboardDismissDragOriginRef.current = null;
             }}
             scrollEventThrottle={16}

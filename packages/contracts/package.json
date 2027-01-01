@@ -28,7 +28,7 @@
     "./desktopAppActivation": "./src/desktopAppActivation.ts",
     "./desktopBootstrap": "./src/desktopBootstrap.ts",
     "./desktopBrowser": "./src/desktopBrowser.ts",
-    "./device": "./src/device.ts",
+    "./deviceSimulator": "./src/deviceSimulator.ts",
     "./editor": "./src/editor.ts",
     "./environment": "./src/environment.ts",
     "./environmentConnectHttp": "./src/environmentConnectHttp.ts",

@@ -17,6 +17,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`connect`,
   ],
   SettingsEnvironments: [
+    msg("Pair a device"),
     msg({ context: "settings search keyword" })`servers`,
     msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`pair`,

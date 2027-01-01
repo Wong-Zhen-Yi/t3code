@@ -28,6 +28,8 @@ import {
   SHOWCASE_CONNECTED_CLOUD_ENVIRONMENTS,
 } from "../showcase/showcaseEnvironmentRows";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
+import { pairingEnvironmentsAtom } from "./access/accessClients";
+import { NewPairingLink } from "./access/SettingsAccessRouteScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AvailableEnvironmentRow, EnvironmentListRow, useOpenSwipe } from "./EnvironmentListRows";
@@ -45,6 +47,7 @@ export function SettingsEnvironmentsRouteScreen() {
   const { connectedEnvironments } = useRemoteConnections();
   const controller = useConnectionController();
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pairingEnvironments = useAtomValue(pairingEnvironmentsAtom);
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
   const relaySession = useAtomValue(managedRelaySessionAtom);
   const headerIconColor = useUniwindTheme()["--color-icon"];
@@ -127,7 +130,6 @@ export function SettingsEnvironmentsRouteScreen() {
     >
       <SwipeableScrollGateProvider enabled={swipeEnabled}>
         <ScrollView
-          alwaysBounceVertical
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
           className="flex-1"
@@ -144,6 +146,15 @@ export function SettingsEnvironmentsRouteScreen() {
             <NoEnvironments onAdd={add} />
           ) : null}
           <UpdateAllServersSection />
+          {pairingEnvironments.length > 0 ? (
+            <SettingsSection>
+              <NewPairingLink
+                icon="link"
+                label={gt`Pair a device`}
+                environments={pairingEnvironments}
+              />
+            </SettingsSection>
+          ) : null}
           {pinned.length === 0 ? null : (
             <SettingsSection
               separated

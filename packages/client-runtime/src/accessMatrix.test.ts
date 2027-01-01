@@ -18,6 +18,7 @@ import {
   type AccessEnvironment,
   buildAccessClientRows,
   createAccessEnvironmentsAtom,
+  createPairingEnvironmentsAtom,
   deviceRevocation,
   deviceRevocationFailure,
   otherClientsRevocationCopy,
@@ -242,6 +243,49 @@ describe("access clients", () => {
 
     const answered = [environment("mac", []), environment("vps", [])];
     expect(withUnansweredPlaces(rowsOf(answered)[0], kept, answered)).toBeUndefined();
+  });
+
+  it("offers only connected hosts that allow this session to issue pairing links", () => {
+    const hosts = ["home", "offline", "disabled", "managed", "read-only"].map(
+      (label) =>
+        [
+          EnvironmentId.make(label),
+          {
+            entry: { enabled: label !== "disabled", target: { label } },
+            connection: { phase: label === "offline" ? "offline" : "connected" },
+            serverConfig:
+              label === "managed"
+                ? {
+                    managedPolicy: {
+                      organization: "Example",
+                      lockedSettings: [],
+                      limits: { clients: ["desktop"] },
+                    },
+                  }
+                : null,
+          } as unknown as EnvironmentPresentation,
+        ] as const,
+    );
+    const grant = (write: boolean) =>
+      AsyncResult.success<AuthSessionState>({
+        authenticated: true,
+        auth: {
+          policy: "remote-reachable",
+          bootstrapMethods: ["one-time-token"],
+          sessionMethods: ["browser-session-cookie"],
+          sessionCookieName: "session",
+        },
+        scopes: write ? ["access:read", "access:write"] : ["access:read"],
+      });
+    const session = Atom.make(grant(true));
+    const hostsAtom = createPairingEnvironmentsAtom({
+      presentationsAtom: Atom.make(new Map(hosts)),
+      sessionStateAtom: (id) => (id === "read-only" ? Atom.make(grant(false)) : session),
+    });
+    const registry = AtomRegistry.make();
+    expect(registry.get(hostsAtom).map((host) => host.label)).toEqual(["home"]);
+    registry.set(session, grant(false));
+    expect(registry.get(hostsAtom)).toEqual([]);
   });
 
   it("keeps a list through a refresh, and drops it once its stream has failed", () => {

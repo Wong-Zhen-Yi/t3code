@@ -5,6 +5,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -26,12 +27,14 @@ import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
+import { runDiscordTurn } from "./discordThread.ts";
 import {
   launchModelSelection,
   readLatestMessages,
   resolveProject,
   threadCommand,
   ThreadToolSessionConnector,
+  ThreadToolFailedError,
   type ThreadTools,
   waitForRun,
 } from "./thread.ts";
@@ -745,6 +748,117 @@ const scriptedTools = (script: Record<string, Array<unknown>>) => {
   }) as ThreadTools["call"];
   return { tools: { call } satisfies ThreadTools, calls };
 };
+
+const discordTurn = {
+  projectId: ProjectId.make("discord-project"),
+  message: "What changed?",
+  requestId: "discord-123",
+};
+const discordThread = {
+  threadId,
+  projectId: discordTurn.projectId,
+  runtimeMode: "approval-required",
+  pendingRequestCount: 0,
+};
+
+it.effect("Discord launches supervised and returns only the sent run's final answer", () =>
+  Effect.gen(function* () {
+    const modelSelection = {
+      instanceId: ProviderInstanceId.make("codex-work"),
+      model: "gpt-6.1-sol",
+    };
+    const { tools, calls } = scriptedTools({
+      t3_thread_launch: [{ threadId, runId, projectId: discordTurn.projectId }],
+      t3_thread_wait: [{ threadId, runId, status: "completed", timedOut: false }],
+      t3_thread_read: [
+        {
+          items: [
+            { type: "assistant_message", runId, text: "Working" },
+            { type: "assistant_message", runId, text: "Fixed the tests." },
+            { type: "assistant_message", runId: "other-run", text: "Private reply" },
+          ],
+          hasMore: false,
+        },
+      ],
+    });
+    assert.deepStrictEqual(yield* runDiscordTurn(tools, { ...discordTurn, modelSelection }), {
+      threadId,
+      text: "Fixed the tests.",
+    });
+    assert.include(calls[0]?.args, {
+      projectId: discordTurn.projectId,
+      runtimeMode: "approval-required",
+      clientRequestId: discordTurn.requestId,
+      modelSelection,
+    });
+  }),
+);
+
+it.effect("Discord cannot send to a moved, elevated or approval-blocked thread", () =>
+  Effect.gen(function* () {
+    for (const changed of [
+      { projectId: "another-project" },
+      { runtimeMode: "full-access" },
+      { pendingRequestCount: 1 },
+    ]) {
+      const thread = { ...discordThread, ...changed };
+      const { tools, calls } = scriptedTools({ t3_thread_read: [{ thread }] });
+      const result = yield* runDiscordTurn(tools, { ...discordTurn, threadId });
+      assert.include(result.text, "T3 Code");
+      assert.deepStrictEqual(
+        calls.map(({ tool }) => tool),
+        ["t3_thread_read"],
+      );
+    }
+  }),
+);
+
+it.effect("Discord follow-ups queue and stop waiting without cancelling the T3 run", () =>
+  Effect.gen(function* () {
+    const { tools, calls } = scriptedTools({
+      t3_thread_read: [{ thread: discordThread }],
+      t3_thread_send: [{ threadId, runId }],
+    });
+    const stalled: ThreadTools = {
+      call: (tool, args, schema) =>
+        tool === "t3_thread_wait" ? Effect.never : tools.call(tool, args, schema),
+    };
+    const fiber = yield* Effect.forkChild(runDiscordTurn(stalled, { ...discordTurn, threadId }));
+    yield* TestClock.adjust("13 minutes");
+    const result = yield* Fiber.join(fiber);
+    assert.equal(result.threadId, threadId);
+    assert.include(result.text, "12 minutes");
+    assert.deepStrictEqual(calls.at(-1), {
+      tool: "t3_thread_send",
+      args: {
+        threadId,
+        mode: "queue",
+        message: discordTurn.message,
+        clientRequestId: discordTurn.requestId,
+      },
+    });
+  }),
+);
+
+it.effect("Discord keeps internal errors out of replies, including before a launch succeeds", () =>
+  Effect.gen(function* () {
+    const failed: ThreadTools = {
+      call: (tool) => Effect.fail(new ThreadToolFailedError({ tool, detail: "private detail" })),
+    };
+    const error = yield* Effect.flip(runDiscordTurn(failed, discordTurn));
+    assert.notInclude(error.message, "private detail");
+    const { tools } = scriptedTools({ t3_thread_launch: [{ threadId, runId }] });
+    const started: ThreadTools = {
+      call: (tool, args, schema) =>
+        tool === "t3_thread_launch"
+          ? tools.call(tool, args, schema)
+          : failed.call(tool, args, schema),
+    };
+    const reply = yield* runDiscordTurn(started, discordTurn);
+    assert.equal(reply.threadId, threadId);
+    assert.notInclude(reply.text, "private detail");
+  }),
+);
 
 it.effect("--wait follows the sent run to its continuation's terminal status", () =>
   Effect.gen(function* () {

@@ -181,7 +181,6 @@ export function HtmlRenderWebView(props: {
         style={{ flex: 1, backgroundColor: "transparent" }}
         allowsInlineMediaPlayback
         contentInsetAdjustmentBehavior={props.nested ? "never" : "automatic"}
-        bounces={!props.nested}
         showsVerticalScrollIndicator={!props.nested}
         showsHorizontalScrollIndicator={!props.nested}
         scrollEnabled={scrollable}
@@ -189,7 +188,6 @@ export function HtmlRenderWebView(props: {
         // Android's patched WebView always keeps horizontal drags. Only pages
         // with vertical overflow hold vertical drags until they reach an edge.
         nestedScrollEnabled={props.nested && overflow.y}
-        overScrollMode={props.nested ? "never" : "always"}
         // iOS asks about subframes too, and the default list cancels srcdoc iframes.
         originWhitelist={["http://*", "https://*", "about:srcdoc"]}
         onShouldStartLoadWithRequest={(request) =>

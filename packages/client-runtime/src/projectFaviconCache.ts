@@ -1,3 +1,4 @@
+import { readBoundedResponse } from "./readBoundedResponse.ts";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { mediaMimeType } from "@t3tools/shared/mediaPreview";
 import {
@@ -48,40 +49,6 @@ export interface ProjectFaviconStorage {
   readonly remove: (key: string, entry: ProjectFaviconEntry) => Promise<void>;
 }
 
-async function readBounded(response: Response, maxBytes: number) {
-  const declared = Number(response.headers.get("content-length"));
-  if (declared > maxBytes) {
-    await response.body?.cancel().catch(() => {});
-    return null;
-  }
-  if (!response.body) {
-    const bytes = new Uint8Array<ArrayBuffer>(await response.arrayBuffer());
-    if (bytes.byteLength > maxBytes) return null;
-    return bytes;
-  }
-  const reader = response.body.getReader();
-  const chunks: Array<Uint8Array> = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) return null;
-      chunks.push(value);
-    }
-  } finally {
-    reader.cancel().catch(() => {});
-  }
-  const bytes = new Uint8Array<ArrayBuffer>(new ArrayBuffer(total));
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
-
 /**
  * Larger bitmaps go through the platform downscaler; larger SVGs stay remote because rasterizing
  * them without intrinsic dimensions is unreliable.
@@ -108,7 +75,7 @@ export function createProjectFaviconImageLoader(input: {
       .toLowerCase();
     const mimeType = contentType?.startsWith("image/") ? contentType : mediaMimeType(url);
     if (!mimeType) throw new Error("Project icon has no image type.");
-    const bytes = await readBounded(response, PROJECT_FAVICON_MAX_SOURCE_BYTES);
+    const bytes = await readBoundedResponse(response, PROJECT_FAVICON_MAX_SOURCE_BYTES);
     signal.throwIfAborted();
     if (!bytes) return null;
     const dataUrl = `data:${mimeType};base64,${Base64.encode(bytes)}`;

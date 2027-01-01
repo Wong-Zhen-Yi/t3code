@@ -64,6 +64,7 @@ PYTHON
 "$compiler" -O -target "$(uname -m)-apple-ios16.1-macabi" -sdk "$sdk" \
   -module-cache-path "$output/module-cache" \
   -F "$sdk/System/iOSSupport/System/Library/Frameworks" \
+  "$module_dir/../t3-native-controls/ios/T3PullToRefresh.swift" \
   "$module_dir/ios/ReviewDiffCodeLayout.swift" "$output/main.swift" \
   -o "$output/layout-tests"
 "$output/layout-tests"

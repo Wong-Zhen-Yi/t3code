@@ -12,8 +12,11 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { installEnvironmentHttpTest } from "../test/environmentHttpTest";
-import { __setPrimaryHttpRunnerForTests } from "./lib/runtime";
+import {
+  installEnvironmentHttpTest,
+  installPrimaryHttpTestLayer,
+} from "../test/environmentHttpTest";
+import { __setPrimaryHttpRunnerForTests, primaryHttpLayer } from "./lib/runtime";
 
 type TestWindow = {
   location: URL;
@@ -30,6 +33,9 @@ const LOOPBACK_AUTH = {
   sessionMethods: ["browser-session-cookie"],
   sessionCookieName: "t3_session",
 } as const;
+
+const REMOTE_AUTH = { ...LOOPBACK_AUTH, policy: "remote-reachable" } as const;
+const TAILNET_ORIGIN = "http://100.64.0.25:3774";
 
 const DESKTOP_AUTH = {
   policy: "desktop-managed-local",
@@ -76,6 +82,16 @@ function installTestBrowser(url: string) {
   vi.stubGlobal("document", { title: "T3 Code" });
 
   return testWindow;
+}
+
+function installBrowserRequests(...responses: Response[]) {
+  const requests: Request[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(new Request(input, init));
+    return responses.shift() ?? new Response(null, { status: 404 });
+  });
+  disposeHttpTest = installPrimaryHttpTestLayer(primaryHttpLayer).dispose;
+  return requests;
 }
 
 function sequence<A>(...values: ReadonlyArray<A>) {
@@ -131,9 +147,107 @@ describe("resolveInitialServerAuthGateState", () => {
     const { __resetServerAuthBootstrapForTests } = await import("./environments/primary");
     __resetServerAuthBootstrapForTests();
     __setPrimaryHttpRunnerForTests();
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it.each([TAILNET_ORIGIN, "http://[fd7a:115c:a1e0::1]:3774"])(
+    "requests one browser session and verifies the cookie at %s",
+    async (origin) => {
+      installTestBrowser(origin);
+      const requests = installBrowserRequests(
+        Response.json(unauthenticatedSession(REMOTE_AUTH)),
+        Response.json(browserSession(["orchestration:read"])),
+        Response.json(authenticatedSession(REMOTE_AUTH)),
+      );
+      const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+      await expect(
+        Promise.all([resolveInitialServerAuthGateState(), resolveInitialServerAuthGateState()]),
+      ).resolves.toEqual([{ status: "authenticated" }, { status: "authenticated" }]);
+      expect(requests.map((request) => [request.method, request.url])).toEqual([
+        ["GET", `${origin}/api/auth/session`],
+        ["POST", `${origin}/api/tailscale/browser-session`],
+        ["GET", `${origin}/api/auth/session`],
+      ]);
+      expect(requests.every((request) => request.credentials !== "omit")).toBe(true);
+      expect(await requests[1]!.json()).toEqual({});
+    },
+  );
+
+  it("keeps pending approval through the redirect and retries on a fresh /pair load", async () => {
+    const testWindow = installTestBrowser(TAILNET_ORIGIN);
+    const requests = installBrowserRequests(
+      Response.json(unauthenticatedSession(REMOTE_AUTH)),
+      Response.json(
+        {
+          _tag: "EnvironmentTailscaleApprovalPendingError",
+          code: "tailscale_approval_pending",
+          nodeId: "device-1",
+          deviceName: "Phone",
+          traceId: "trace-1",
+        },
+        { status: 403 },
+      ),
+      Response.json(unauthenticatedSession(REMOTE_AUTH)),
+      Response.json(unauthenticatedSession(REMOTE_AUTH)),
+      Response.json(browserSession(["orchestration:read"])),
+      Response.json(authenticatedSession(REMOTE_AUTH)),
+    );
+    const { resolveInitialServerAuthGateState, __resetServerAuthBootstrapForTests } =
+      await import("./environments/primary");
+    const pending = {
+      status: "requires-auth",
+      auth: REMOTE_AUTH,
+      errorMessage: "This device (Phone) is waiting for Tailscale approval on the host.",
+    };
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual(pending);
+    testWindow.location = new URL("/pair", TAILNET_ORIGIN);
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual(pending);
+    expect(requests.filter((request) => request.method === "POST")).toHaveLength(1);
+
+    __resetServerAuthBootstrapForTests();
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({ status: "authenticated" });
+    expect(requests.filter((request) => request.method === "POST")).toHaveLength(2);
+  });
+
+  it.each(["rejected", "cookie missing"])(
+    "falls back to manual pairing when %s",
+    async (failure) => {
+      installTestBrowser(TAILNET_ORIGIN);
+      const requests = installBrowserRequests(
+        Response.json(unauthenticatedSession(REMOTE_AUTH)),
+        failure === "rejected"
+          ? new Response(null, { status: 403 })
+          : Response.json(browserSession(["orchestration:read"])),
+        Response.json(unauthenticatedSession(REMOTE_AUTH)),
+      );
+      const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+      await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
+        status: "requires-auth",
+        auth: REMOTE_AUTH,
+      });
+      expect(requests).toHaveLength(failure === "rejected" ? 2 : 3);
+    },
+  );
+
+  it.each([
+    { url: "http://100.128.0.1:3774/" },
+    { url: "http://100.64.0.25.example.com/" },
+    { url: "http://100.64.0.1e2/" },
+    { url: TAILNET_ORIGIN, backend: "http://100.64.0.26:3774" },
+    { url: `${TAILNET_ORIGIN}/pair#token=explicit` },
+  ])("skips automatic pairing on $url with backend $backend", async ({ url, backend }) => {
+    installTestBrowser(url);
+    if (backend) vi.stubEnv("VITE_HTTP_URL", backend);
+    const requests = installBrowserRequests(Response.json(unauthenticatedSession(REMOTE_AUTH)));
+    const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+    await expect(resolveInitialServerAuthGateState()).resolves.toEqual({
+      status: "requires-auth",
+      auth: REMOTE_AUTH,
+    });
+    expect(requests).toHaveLength(1);
   });
 
   it("reuses an in-flight silent bootstrap attempt", async () => {

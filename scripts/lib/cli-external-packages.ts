@@ -29,6 +29,8 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "node-addon-api",
   "bufferutil",
   "utf-8-validate",
+  // Optional native Discord transport compression. The bridge uses the uncompressed gateway.
+  "zlib-sync",
 ] as const;
 
 // Match Cursor dependency boundaries so zod does not externalize zod-to-json-schema.

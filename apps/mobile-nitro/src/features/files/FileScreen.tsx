@@ -5,7 +5,11 @@ import type { AssetResource } from "@t3tools/contracts/assets";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ProjectReadFileError } from "@t3tools/contracts/project";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
-import { filePreviewKind, isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+import {
+  filePreviewKind,
+  isHostedFilePreview,
+  isWorkspaceImagePreviewPath,
+} from "@t3tools/shared/filePreview";
 import {
   fileBasename,
   isAbsolutePath,
@@ -37,7 +41,7 @@ import {
 } from "../../navigation/splitView.ts";
 import { copyText } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { useAssetUrl } from "../../state/assets.ts";
+import { useAssetUrl, useShownAssetUrl } from "../../state/assets.ts";
 import { useFilesystemReadAccess } from "../../state/filesystem.ts";
 import { formatQueryError } from "../../state/forge.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -61,7 +65,7 @@ import {
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
 import { AudioFilePreview } from "./AudioFilePreview.tsx";
 import { DelimitedFilePreview } from "./DelimitedFilePreview.tsx";
-import { EpubFilePreview } from "./EpubFilePreview.tsx";
+import { HostedFilePreview } from "./HostedFilePreview.tsx";
 import { FittedImage, urlMenuItems } from "./FilePreviews.tsx";
 import { HtmlFilePreview } from "./HtmlFilePreview.tsx";
 import { ThreadFilesInspectorPane } from "./FilesScreen.tsx";
@@ -80,7 +84,7 @@ import { isZipFile } from "./zipFile.ts";
 
 const isProjectReadFileError = Schema.is(ProjectReadFileError);
 
-type AssetViewKind = "image" | "pdf" | "video" | "audio" | "epub" | "zip";
+type AssetViewKind = "image" | "pdf" | "video" | "audio" | "epub" | "model" | "zip";
 type TextView = "text" | "markdown" | "svg" | "html";
 type FileView = AssetViewKind | TextView;
 
@@ -94,7 +98,7 @@ function fileView(path: string): FileView {
   if (kind === "pdf" || /\.pdf$/i.test(path)) return "pdf";
   if (kind === "video") return "video";
   if (kind === "audio") return "audio";
-  if (kind === "epub") return "epub";
+  if (isHostedFilePreview(kind)) return kind;
   if (kind === "markdown") return "markdown";
   if (kind === "html") return "html";
   return "text";
@@ -123,7 +127,7 @@ function workspaceAssetResource(
 
 /**
  * apps/mobile's ThreadFile: full rich in-app viewer for source, Markdown, CSV/TSV, SVG,
- * pinch-zoomable images, PDF, Video, Audio, EPUB, HTML, and ZIP archives.
+ * pinch-zoomable images, PDF, Video, Audio, EPUB, 3D models, HTML, and ZIP archives.
  */
 export function ThreadFileScreen() {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes, "ThreadFile">>();
@@ -245,10 +249,11 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
   const [player, setPlayer] = useState<NativeVideoPlayerView | null>(null);
   const theme = useTheme();
   const m = useMessages();
-  const url = useAssetUrl(
+  const { state: asset } = useShownAssetUrl(
     props.threadRef.environmentId,
     workspaceAssetResource(props.threadRef, props.cwd, props.path),
   );
+  const url = asset._tag === "Success" ? asset.url : null;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -279,7 +284,15 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
           ],
         }}
       />
-      {props.view === "image" ? (
+      {asset._tag === "Failure" ? (
+        <ListMessage
+          icon="exclamationmark.triangle"
+          title={m(msg("Preview unavailable"))}
+          detail={m(
+            msg("This file may be missing, unsupported, or unavailable on this environment."),
+          )}
+        />
+      ) : props.view === "image" ? (
         <FittedImage url={url} />
       ) : props.view === "pdf" ? (
         <PdfFilePreview url={url} />
@@ -287,8 +300,8 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
         <VideoFilePreview playerRef={setPlayer} url={url} media={{ name: props.title }} />
       ) : props.view === "audio" ? (
         <AudioFilePreview url={url} />
-      ) : props.view === "epub" ? (
-        <EpubFilePreview url={url} name={props.title} />
+      ) : isHostedFilePreview(props.view) ? (
+        <HostedFilePreview kind={props.view} url={url} name={props.title} />
       ) : (
         <ZipArchiveView name={props.title} url={url} />
       )}

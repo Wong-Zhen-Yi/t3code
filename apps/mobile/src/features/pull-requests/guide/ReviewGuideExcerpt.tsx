@@ -94,7 +94,6 @@ export function ReviewGuideExcerpt({
           >
             <NativeDiff
               scrollEnabled={false}
-              bounces={false}
               appearanceScheme={themeAppearance}
               rowHeight={nativeReviewDiffStyle.rowHeight}
               contentWidth={2800}

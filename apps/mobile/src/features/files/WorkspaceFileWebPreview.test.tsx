@@ -46,6 +46,7 @@ vi.mock("../../components/ui/ControlPill", () => ({ ControlPill: () => null }));
 vi.mock("../../components/PdfPreview", () => ({ PdfPreview: () => null }));
 vi.mock("../../components/ui/useBarInset", () => ({
   useContentTopInset: () => 0,
+  useContentBottomInset: () => 0,
   useUnadjustedBottomInset: () => 0,
 }));
 vi.mock("../../lib/backHandler", () => ({ useHardwareBack: () => {} }));
@@ -53,6 +54,23 @@ vi.mock("../../lib/attachmentDownload", () => ({ downloadAttachmentForPreview: v
 vi.mock("./FilePreviewFeedback", () => ({ FilePreviewLoading: () => null }));
 
 import { WorkspaceFileWebPreview } from "./WorkspaceFileWebPreview";
+import { HostedFilePreview } from "./HostedFilePreview";
+
+it("keeps the model viewer on its own page even for links to same-host files", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  onTestFinished(() => {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  });
+  const server = "http://192.168.1.20:3773";
+  const uri = `${server}/api/assets/abc/scene.blend?token=t`;
+  act(() => root.render(<HostedFilePreview kind="model" uri={uri} name="scene.blend" />));
+  const shouldStartLoad = webView.shouldStartLoad!;
+  expect(shouldStartLoad({ url: `${server}/model-preview.html#file=signed` })).toBe(true);
+  expect(shouldStartLoad({ url: uri })).toBe(false);
+  expect(shouldStartLoad({ url: "https://example.com/" })).toBe(false);
+});
 
 it("hands top-frame links to other sites to the system browser", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

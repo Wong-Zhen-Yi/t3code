@@ -28,6 +28,7 @@ import {
   isWorkspaceImagePreviewPath,
   isWorkspaceFontPreviewPath,
   isWorkspaceVideoPreviewPath,
+  modelPreviewFormat,
   officePreviewKind,
   binaryPreviewKind,
 } from "@t3tools/shared/filePreview";
@@ -1779,6 +1780,7 @@ function FilePreviewPanelContent({
     relativePath !== null &&
     ((isAudioPath && !isAudio) ||
       binaryPreviewKind({ name: relativePath }) !== null ||
+      modelPreviewFormat({ name: relativePath }) !== null ||
       officePreviewKind({ name: relativePath }) !== null ||
       isWorkspaceFontPreviewPath(relativePath));
   const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);

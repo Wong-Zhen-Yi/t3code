@@ -999,8 +999,7 @@ function runBrowserAccessScenario(input: {
   readonly enableAgentBrowserAccess: boolean;
   readonly projectOverride: boolean;
   readonly deviceOverride?: boolean;
-  readonly enableAgentDeviceAccess?: boolean;
-  readonly enableDeviceSupport?: boolean;
+  readonly enableAgentDeviceSimulatorAccess?: boolean;
   readonly createThread?: boolean;
   readonly projectExists?: boolean;
   readonly delegatedBy?: ThreadId;
@@ -1064,18 +1063,15 @@ function runBrowserAccessScenario(input: {
               ...(input.disabledAgentMcpServers === undefined
                 ? {}
                 : { disabledAgentMcpServers: input.disabledAgentMcpServers }),
-              ...(input.enableAgentDeviceAccess === undefined
+              ...(input.enableAgentDeviceSimulatorAccess === undefined
                 ? {}
-                : { enableAgentDeviceAccess: input.enableAgentDeviceAccess }),
-              ...(input.enableDeviceSupport === undefined
-                ? {}
-                : { enableDeviceSupport: input.enableDeviceSupport }),
+                : { enableAgentDeviceSimulatorAccess: input.enableAgentDeviceSimulatorAccess }),
               projectSettingsOverrides: {
                 [projectId]: {
                   enableAgentBrowserAccess: input.projectOverride,
                   ...(input.deviceOverride === undefined
                     ? {}
-                    : { enableAgentDeviceAccess: input.deviceOverride }),
+                    : { enableAgentDeviceSimulatorAccess: input.deviceOverride }),
                   ...(input.projectMcpServers === undefined
                     ? {}
                     : { mcpServers: input.projectMcpServers }),
@@ -3325,40 +3321,24 @@ it.effect("rejects a workspace on a disconnected drive before opening a provider
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("ProviderSessionManagerV2 withholds device tools while device support is off", () =>
-  Effect.gen(function* () {
-    const global = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: false,
-      projectOverride: false,
-      enableAgentDeviceAccess: true,
-      enableDeviceSupport: false,
-    });
-    assert.isFalse(
-      global?.capabilities?.has("device"),
-      "global agent device access granted device tools with device support off",
-    );
-    const project = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: false,
-      projectOverride: false,
-      deviceOverride: true,
-      enableDeviceSupport: false,
-    });
-    assert.isFalse(
-      project?.capabilities?.has("device"),
-      "project agent device access granted device tools with device support off",
-    );
-    const missingProject = yield* runBrowserAccessScenario({
-      enableAgentBrowserAccess: false,
-      projectOverride: false,
-      enableAgentDeviceAccess: true,
-      enableDeviceSupport: false,
-      projectExists: false,
-    });
-    assert.isFalse(
-      missingProject?.capabilities?.has("device"),
-      "agent device access granted device tools with device support off for a missing project",
-    );
-  }),
+it.effect(
+  "ProviderSessionManagerV2 applies project overrides to device website preview access",
+  () =>
+    Effect.gen(function* () {
+      const denied = yield* runBrowserAccessScenario({
+        enableAgentBrowserAccess: false,
+        projectOverride: false,
+        enableAgentDeviceSimulatorAccess: true,
+        deviceOverride: false,
+      });
+      assert.isFalse(denied?.capabilities?.has("device"));
+      const allowed = yield* runBrowserAccessScenario({
+        enableAgentBrowserAccess: false,
+        projectOverride: false,
+        deviceOverride: true,
+      });
+      assert.isTrue(allowed?.capabilities?.has("device"));
+    }),
 );
 
 // regression: #49432 the four-hour idle pin cap killed background work that dies with its process

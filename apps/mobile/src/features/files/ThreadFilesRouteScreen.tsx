@@ -24,6 +24,7 @@ import { FILE_COMMENT_SECTION_TITLE } from "@t3tools/shared/reviewCommentFormat"
 import { videoMimeType } from "@t3tools/shared/video";
 import {
   filePreviewKind,
+  isHostedFilePreview,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
@@ -34,7 +35,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { AudioFilePreview } from "./AudioFilePreview";
-import { EpubFilePreview } from "./EpubFilePreview";
+import { HostedFilePreview } from "./HostedFilePreview";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { LoadingScreen } from "../../components/LoadingScreen";
@@ -221,18 +222,6 @@ function normalizeRouteLine(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function defaultViewMode(path: string | null): FileViewMode {
-  return path !== null &&
-    (isWorkspaceBrowserPreviewPath(path) ||
-      isWorkspaceImagePreviewPath(path) ||
-      isVideoPreviewFile(path) ||
-      isAudioPreviewFile(path) ||
-      filePreviewKind({ name: path }) === "epub" ||
-      filePreviewDelimiter({ name: path }) !== null)
-    ? "preview"
-    : "source";
-}
-
 function FileContent(props: {
   readonly activeMode: FileViewMode;
   readonly cwd: string;
@@ -276,11 +265,11 @@ function FileContent(props: {
   const isImageFile = isWorkspaceImagePreviewPath(props.relativePath);
   const isVideoFile = isVideoPreviewFile(props.relativePath);
   const isAudioFile = isAudioPreviewFile(props.relativePath);
-  const isEpubFile = filePreviewKind({ name: props.relativePath }) === "epub";
+  const kind = filePreviewKind({ name: props.relativePath });
   const needsAssetUrl =
     isVideoFile ||
     isAudioFile ||
-    isEpubFile ||
+    isHostedFilePreview(kind) ||
     (props.activeMode === "preview" && (isImageFile || isBrowserFile));
 
   if (needsAssetUrl && props.previewFailure !== null) {
@@ -319,10 +308,11 @@ function FileContent(props: {
     );
   }
 
-  if (isEpubFile)
+  if (isHostedFilePreview(kind))
     return (
-      <EpubFilePreview
+      <HostedFilePreview
         key={file.url}
+        kind={kind}
         uri={file.url}
         name={basename(props.relativePath)}
         {...loadEvents}
@@ -721,28 +711,25 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const [fullScreenPreview, setFullScreenPreview] = useState<FilePreviewSource | null>(null);
   const isVideoFile = relativePath !== null && isVideoPreviewFile(relativePath);
   const isAudioFile = relativePath !== null && !isVideoFile && isAudioPreviewFile(relativePath);
-  const isEpubFile = relativePath !== null && filePreviewKind({ name: relativePath }) === "epub";
+  const previewOnly =
+    isVideoFile ||
+    isAudioFile ||
+    (relativePath !== null && isHostedFilePreview(filePreviewKind({ name: relativePath })));
   const isBrowserFile =
     relativePath !== null && !isVideoFile && isWorkspaceBrowserPreviewPath(relativePath);
   const isImageFile =
     relativePath !== null && !isVideoFile && isWorkspaceImagePreviewPath(relativePath);
+  const usesAsset = isBrowserFile || isImageFile || previewOnly;
+  const isTable = relativePath !== null && filePreviewDelimiter({ name: relativePath }) !== null;
   const canPreview =
-    relativePath !== null &&
-    (isMarkdownPreviewFile(relativePath) ||
-      isBrowserFile ||
-      isImageFile ||
-      isVideoFile ||
-      isAudioFile ||
-      isEpubFile ||
-      filePreviewDelimiter({ name: relativePath }) !== null);
+    usesAsset || isTable || (relativePath !== null && isMarkdownPreviewFile(relativePath));
   const activeMode =
     relativePath !== null && modeOverride?.path === relativePath
       ? modeOverride.mode
-      : targetLine !== null && filePreviewDelimiter({ name: relativePath ?? "" }) !== null
-        ? "source"
-        : defaultViewMode(relativePath);
-  const resolvedActiveMode =
-    isVideoFile || isAudioFile || isEpubFile ? "preview" : canPreview ? activeMode : "source";
+      : usesAsset || (isTable && targetLine === null)
+        ? "preview"
+        : "source";
+  const resolvedActiveMode = previewOnly ? "preview" : canPreview ? activeMode : "source";
   // Metadata is needed only to distinguish directories; file contents can load concurrently.
   const needsFileContents = needsWorkspaceFileContents({
     relativePath,
@@ -773,11 +760,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     revision: `${fileData?.byteLength ?? 0}:${fileRefreshCount}`,
   });
   const assetPreviewPath =
-    !metadataPending &&
-    directoryPath === null &&
-    (isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
-      ? relativePath
-      : null;
+    !metadataPending && directoryPath === null && usesAsset ? relativePath : null;
   const assetPreview = useWorkspaceFileAssetUrlState({
     cwd,
     environmentId,
@@ -995,7 +978,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
 
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
-    const canToggleMode = canPreview && !isImageFile && !isVideoFile && !isAudioFile && !isEpubFile;
+    const canToggleMode = canPreview && !isImageFile && !previewOnly;
     return [
       canToggleMode
         ? ({
@@ -1108,15 +1091,14 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             onPress: () => tryOpenExternalUrl(assetPreviewUri, "file-preview"),
           } as const)
         : null,
-      resolvedActiveMode === "preview" &&
-      (isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
+      resolvedActiveMode === "preview" && usesAsset
         ? ({
             id: "refresh",
             title: gt({ context: "verb, reloads the file" })`Refresh`,
             icon: "arrow.clockwise",
             inline: false,
             onPress: async () => {
-              if (isVideoFile || isAudioFile || isEpubFile) await assetPreview.refresh();
+              if (previewOnly) await assetPreview.refresh();
               setPreviewRevision((current) => current + 1);
             },
           } as const)

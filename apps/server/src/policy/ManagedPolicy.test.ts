@@ -57,15 +57,13 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
             // Removed since; locked off, they carry over as limits.
             linkedEnvironmentsEnabled: { value: false, locked: true },
             mcpGatewayEnabled: { value: false, locked: true },
-            // Removed since; locked off, it carries over as a locked empty list.
-            simlockDeviceHostsEnabled: { value: false, locked: true },
           },
         }),
       );
       assert.deepEqual(policy.summary, {
         organization: "Example Corp",
         supportUrl: "https://it.example/t3",
-        lockedSettings: ["storageCleanup.logsAfterDays", "simlockDeviceHosts"],
+        lockedSettings: ["storageCleanup.logsAfterDays"],
         limits: { linkedEnvironments: false, mcpGateway: false },
       });
     }),
@@ -103,26 +101,22 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
     }),
   );
 
-  it.effect("loads a locked list whose items were written before a field existed", () =>
+  it.effect("carries a legacy device denial forward without enabling the website preview", () =>
     Effect.gen(function* () {
-      const host = { id: "mac-1", label: "Mac 1", target: "ci@mac-1" };
       const policy = yield* loadFrom(
         JSON.stringify({
           schemaVersion: 1,
           organization: "Example Corp",
-          // Device hosts had no `kind` before Expo hosts.
-          settings: { deviceHosts: { value: [host], locked: true } },
+          settings: {
+            enableDeviceSupport: { value: false, locked: true },
+            deviceHosts: {
+              value: [{ id: "mac-1", label: "Mac 1", target: "ci@mac-1" }],
+              locked: true,
+            },
+          },
         }),
       );
-      const effective = policy.settings.applyLocks(DEFAULT_SERVER_SETTINGS);
-      assert.deepEqual(effective.deviceHosts, [{ kind: "ssh", ...host }]);
-      // A client that sends the locked value back is not refused.
-      assert.equal(
-        policy.settings.vetWrite(DEFAULT_SERVER_SETTINGS, effective, {
-          deviceHosts: effective.deviceHosts,
-        })._tag,
-        "Allowed",
-      );
+      assert.deepEqual(policy.summary?.lockedSettings, ["enableAgentDeviceSimulatorAccess"]);
     }),
   );
 

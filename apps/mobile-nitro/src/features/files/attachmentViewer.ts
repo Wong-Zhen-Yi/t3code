@@ -1,4 +1,4 @@
-import { filePreviewKind } from "@t3tools/shared/filePreview";
+import { filePreviewKind, isHostedFilePreview } from "@t3tools/shared/filePreview";
 
 import { isZipFile } from "./zipFile.ts";
 
@@ -12,6 +12,7 @@ export type AttachmentViewer =
   | "video"
   | "audio"
   | "epub"
+  | "model"
   | "html"
   | "system";
 
@@ -29,6 +30,6 @@ export function attachmentViewer(file: {
   if (isZipFile(file)) return "zip";
   if (kind === "image" || kind === "video" || kind === "audio") return kind;
   if (kind === "pdf" || /\.pdf$/i.test(file.name)) return "pdf";
-  if (kind === "epub" || kind === "html") return kind;
+  if (isHostedFilePreview(kind) || kind === "html") return kind;
   return filePreviewKind(file, { richDocuments: false }) === "text" ? "text" : "system";
 }

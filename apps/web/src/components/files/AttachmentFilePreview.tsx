@@ -15,6 +15,7 @@ import {
   type FilePreviewDecodeError,
   isFilePreviewDecodeError,
   filePreviewKind,
+  modelPreviewFormat,
   officePreviewKind,
   FILE_TEXT_PREVIEW_MAX_BYTES,
 } from "@t3tools/shared/filePreview";
@@ -62,6 +63,7 @@ import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
 import { LargeTextPreview } from "./LargeTextPreview";
 import { FontFilePreview } from "./FontFilePreview";
 import { OfficeFilePreview } from "./OfficeFilePreview";
+import { ModelFilePreview } from "./ModelFilePreview";
 import {
   FILE_SURFACE_SUBHEADER_CLASS,
   FileSurfaceAction,
@@ -148,6 +150,7 @@ export function AttachmentFilePreview(props: {
   const embedded = props.actionsTarget !== undefined;
   const kind = filePreviewKind(props);
   const officeKind = officePreviewKind(props);
+  const modelFormat = kind === "model" ? modelPreviewFormat(props) : null;
   const delimiter = filePreviewDelimiter(props);
   const renderedMode = props.sourceOnly
     ? null
@@ -492,6 +495,15 @@ export function AttachmentFilePreview(props: {
     />
   ) : kind === "font" ? (
     <FontFilePreview src={url} name={props.name} onLoad={handleViewerLoad} />
+  ) : modelFormat ? (
+    <ModelFilePreview
+      key={url}
+      src={url}
+      format={modelFormat}
+      name={props.name}
+      onLoad={handleViewerLoad}
+      onRetry={() => setRevision((value) => value + 1)}
+    />
   ) : officeKind ? (
     <OfficeFilePreview
       src={url}

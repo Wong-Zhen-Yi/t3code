@@ -6,12 +6,10 @@ import {
   pairingScopePreset,
   pairingScopeWarning,
   pairingShareOptions,
-  resolveAdvertisedEndpointPairingUrl,
   resolveCurrentOriginPairingUrl,
   resolveDirectPairingUrl,
   resolveHostedPairingUrl,
   selectedPairingScopes,
-  selectPairingEndpoint,
   selectPairingShareOption,
   togglePairingScopeSelection,
 } from "@t3tools/client-runtime/environment-access";
@@ -188,17 +186,16 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
     credential && endpointUrl != null && endpointUrl !== ""
       ? resolveHostedPairingUrl(endpointUrl, credential, hostedAppUrl)
       : null;
-  const endpointPairingUrl = (() => {
-    const endpoint = selectPairingEndpoint(endpoints, defaultEndpointKey);
-    return endpoint && credential
-      ? resolveAdvertisedEndpointPairingUrl(endpoint, credential, hostedAppUrl)
-      : null;
-  })();
   const endpointCopyOptions = credential
     ? pairingShareOptions({ endpoints, credential, hostedAppUrl }, m)
     : [];
+  const selectedQrOption = selectPairingShareOption(
+    endpointCopyOptions,
+    qrEndpointId,
+    defaultEndpointKey,
+  );
   const shareablePairingUrl =
-    endpointPairingUrl ??
+    selectedQrOption?.url ??
     (credential && endpointUrl != null && endpointUrl !== ""
       ? (hostedPairingUrl ?? resolveDirectPairingUrl(endpointUrl, credential))
       : servedByEnvironment
@@ -259,13 +256,7 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
   const expiresAbsolute = formatAccessTimestamp(pairingLink.expiresAt, timestampFormat);
 
   const primaryLabel = pairingLink.label ?? gt`Pairing link`;
-  const selectedQrOption = selectPairingShareOption(
-    endpointCopyOptions,
-    qrEndpointId,
-    defaultEndpointKey,
-  );
-  const qrPairingUrl = selectedQrOption?.url ?? shareablePairingUrl;
-  const isLinkCopied = isCopied && copiedValue === qrPairingUrl;
+  const isLinkCopied = isCopied && copiedValue === shareablePairingUrl;
   const canRenderQrForSelection = selectedQrOption?.qrShareable ?? true;
   if (expiresAtMs <= nowMs) {
     return null;
@@ -410,7 +401,7 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
           </Button>
         </div>
       </div>
-      {isQrPanelOpen && qrPairingUrl !== null ? (
+      {isQrPanelOpen && shareablePairingUrl !== null ? (
         <div
           id={qrPanelId}
           className="mt-3 flex flex-col gap-4 border-t border-border/50 pt-3 sm:flex-row sm:items-start sm:justify-between"
@@ -457,37 +448,33 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
                 })}
               </div>
             ) : null}
-            <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
-              <SharedTooltipTrigger
-                render={
-                  <code
-                    data-broadcast-private
-                    className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground"
-                  >
-                    {qrPairingUrl}
-                  </code>
-                }
-                label={qrPairingUrl}
-              />
+            <code
+              data-broadcast-private
+              dir="ltr"
+              className="block select-all break-all rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2 font-mono text-xs"
+            >
+              {shareablePairingUrl}
+            </code>
+            <div className="flex flex-wrap items-center gap-1">
               <Button
-                size="xs"
-                variant="ghost"
-                className="shrink-0"
-                onClick={() => copyPairingValue(qrPairingUrl, copyKindForUrl(qrPairingUrl))}
+                size="sm"
+                onClick={() =>
+                  copyPairingValue(shareablePairingUrl, copyKindForUrl(shareablePairingUrl))
+                }
               >
                 {isLinkCopied ? <CheckIcon aria-hidden /> : null}
                 {isLinkCopied ? gt`Copied` : gt`Copy link`}
               </Button>
+              <Button size="xs" variant="ghost" onClick={handleCopyCode}>
+                {isCodeCopied ? <CheckIcon aria-hidden /> : null}
+                {isCodeCopied ? gt`Copied` : gt`Copy code only`}
+              </Button>
             </div>
-            <Button size="xs" variant="ghost" onClick={handleCopyCode}>
-              {isCodeCopied ? <CheckIcon aria-hidden /> : null}
-              {isCodeCopied ? gt`Copied` : gt`Copy code only`}
-            </Button>
           </div>
           {canRenderQrForSelection ? (
             <div className="w-fit shrink-0 self-center rounded-xl bg-white p-3 sm:self-start">
               <QRCodeSvg
-                value={qrPairingUrl}
+                value={shareablePairingUrl}
                 size={168}
                 level="M"
                 marginSize={1}
@@ -513,7 +500,9 @@ export const PairingLinkListRow = memo(function PairingLinkListRow({
 type CreatePairingLinkProps = {
   /** Opens the dialog for a new pairing link right away. */
   readonly initiallyOpen?: boolean;
+  readonly onEnableNetworkAccess?: () => void;
   environmentId: EnvironmentId;
+  readonly environmentLabel: string;
   /** `watched`: the dialog that made it stayed open, so nothing else is on screen by now. */
   onPairingLinkCreated: (result: AuthPairingCredentialResult, watched: boolean) => void;
   delegatableScopes: ReadonlyArray<AuthEnvironmentScope>;
@@ -521,9 +510,11 @@ type CreatePairingLinkProps = {
 
 export const CreatePairingLink = memo(function CreatePairingLink({
   environmentId,
+  environmentLabel,
   onPairingLinkCreated,
   delegatableScopes,
   initiallyOpen = false,
+  onEnableNetworkAccess,
 }: CreatePairingLinkProps) {
   const gt = useGT();
   const m = useMessages();
@@ -621,14 +612,32 @@ export const CreatePairingLink = memo(function CreatePairingLink({
             <DialogTitle>
               <T>Create pairing link</T>
             </DialogTitle>
-            <DialogDescription>
-              <T>
-                Generate a one-time link that another device can use to pair with this backend as an
-                authorized client.
-              </T>
+            <DialogDescription className="wrap-anywhere">
+              {gt`Create a one-time link to give another device access to ${{ host: environmentLabel }}.`}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
+            {onEnableNetworkAccess ? (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <p className="text-xs text-muted-foreground">
+                  <T>
+                    Turn on network access to share a link or QR code. You can still create a code
+                    to enter manually.
+                  </T>
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isCreatingPairingLink}
+                  onClick={() => {
+                    handlePairingDialogOpenChange(false);
+                    onEnableNetworkAccess();
+                  }}
+                >
+                  {gt`Enable network access`}
+                </Button>
+              </div>
+            ) : null}
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-foreground">
                 <T>Client label (optional)</T>

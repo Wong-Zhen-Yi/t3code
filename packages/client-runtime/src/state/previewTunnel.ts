@@ -11,7 +11,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { PreparedConnection } from "../connection/model.ts";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
-import { mintMediaTicket } from "./deviceHubAccess.ts";
+import { mintMediaTicket } from "./previewMediaAccess.ts";
 
 const TICKET_REFRESH_MARGIN_MS = 30_000;
 

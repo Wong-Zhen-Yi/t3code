@@ -19,7 +19,6 @@ export type ThreadInspectorTarget = {
     readonly label: string;
     readonly title?: string;
   };
-  readonly deviceKey?: string;
   /** The environment's localhost page a "localPreview" shows. */
   readonly url?: string;
 };

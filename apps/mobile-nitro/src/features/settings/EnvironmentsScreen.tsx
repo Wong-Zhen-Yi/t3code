@@ -43,6 +43,8 @@ import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
+import { pairingEnvironmentsAtom } from "./accessClients.ts";
+import { NewPairingLink } from "./AccessScreen.tsx";
 import { SettingsPage } from "./controls.tsx";
 import { runEnvironmentAction, useEnvironmentAccess } from "./environmentActions.ts";
 import { toneColor } from "./EnvironmentHeader.tsx";
@@ -56,6 +58,7 @@ export function EnvironmentsScreen() {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const pairingEnvironments = useAtomValue(pairingEnvironmentsAtom);
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const available = useAtomValue(availableRelayEnvironmentsAtom);
@@ -107,6 +110,15 @@ export function EnvironmentsScreen() {
           <NoEnvironments key="empty" onAdd={add} />
         ) : null}
         <UpdateAllServersSection key="update" />
+        {pairingEnvironments.length > 0 ? (
+          <GroupedSection key="pair">
+            <NewPairingLink
+              icon="link"
+              title={m(msg("Pair a device"))}
+              environments={pairingEnvironments}
+            />
+          </GroupedSection>
+        ) : null}
         {pinned.length === 0 ? null : (
           <GroupedSection
             key="pinned"

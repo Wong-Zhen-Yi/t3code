@@ -321,6 +321,14 @@ export const DesktopUpdateStateSchema = Schema.Struct({
   trackMismatch: Schema.optionalKey(Schema.Struct({ buildChannel: DesktopUpdateChannelSchema })),
 });
 
+export const DesktopLaunchOnStartupStateSchema = Schema.Literals([
+  "enabled",
+  "disabled",
+  "requires-approval",
+  "unavailable",
+]);
+export type DesktopLaunchOnStartupState = typeof DesktopLaunchOnStartupStateSchema.Type;
+
 export const DesktopCliCommandStateSchema = Schema.Struct({
   supported: Schema.Boolean,
   installedPath: Schema.NullOr(Schema.String),
@@ -1279,6 +1287,10 @@ export interface DesktopBridge {
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
+  launchOnStartup?: {
+    getState: () => Promise<DesktopLaunchOnStartupState>;
+    setEnabled: (enabled: boolean) => Promise<DesktopLaunchOnStartupState>;
+  };
   cliCommand: {
     getState: () => Promise<DesktopCliCommandState>;
     install: () => Promise<DesktopCliCommandState>;

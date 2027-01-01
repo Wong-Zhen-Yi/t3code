@@ -62,6 +62,15 @@ public final class T3NativeControlsModule: Module {
       ViewName("ScrollEdgeBleed")
     }
 
+    View(T3PullToRefreshView.self) {
+      ViewName("PullToRefresh")
+      Events("onRefresh")
+      Prop("enabled") { (view: T3PullToRefreshView, value: Bool) in view.enabled = value }
+      Prop("refreshing") { (view: T3PullToRefreshView, value: Bool) in view.control.refreshing = value }
+      Prop("tintColor") { (view: T3PullToRefreshView, value: UIColor?) in view.control.tintColor = value }
+      Prop("progressViewOffset") { (view: T3PullToRefreshView, value: Double?) in view.control.offset = CGFloat(value ?? 0) }
+    }
+
     View(T3TitleMenuTapAreaInstaller.self) {
       ViewName("TitleMenuTapArea")
     }

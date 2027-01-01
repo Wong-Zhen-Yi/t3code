@@ -9,6 +9,7 @@ import {
   type EnvironmentHttpCommonError as EnvironmentHttpCommonErrorType,
 } from "@t3tools/contracts/environmentHttp";
 import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
+import { isSharedAddressSpaceHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -20,6 +21,7 @@ import {
 
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { readDesktopPrimaryBearerToken } from "./desktopAuth";
+import { readPrimaryEnvironmentTarget } from "./target";
 import { runPrimaryHttp } from "../../lib/runtime";
 import { getMessages, msg } from "gt-react";
 
@@ -135,6 +137,9 @@ type ServerAuthGateState =
 let bootstrapPromise: Promise<ServerAuthGateState> | null = null;
 let resolvedAuthenticatedGateState: ServerAuthGateState | null = null;
 let explicitPairingRequested = false;
+// The redirect to /pair reloads the gate. Don't request another session or lose a pending approval.
+let browserBootstrapAttempted = false;
+let pendingApprovalMessage: string | undefined;
 const AUTH_SESSION_ESTABLISH_TIMEOUT_MS = 2_000;
 const AUTH_SESSION_ESTABLISH_STEP_MS = 100;
 
@@ -221,6 +226,7 @@ function readEnvironmentHttpErrorStatus(error: EnvironmentHttpCommonErrorType): 
     case "EnvironmentScopeRequiredError":
     case "EnvironmentOperationForbiddenError":
     case "EnvironmentConnectApprovalPendingError":
+    case "EnvironmentTailscaleApprovalPendingError":
       return 403;
     case "EnvironmentResourceNotFoundError":
       return 404;
@@ -322,6 +328,44 @@ function isTransportError(error: unknown): boolean {
   return HttpClientError.isHttpClientError(error) && error.reason._tag === "TransportError";
 }
 
+async function tryTailscaleBrowserSession(): Promise<boolean> {
+  const { hostname, pathname } = window.location;
+  // The address only suggests a direct route. The host must identify and authorize the peer.
+  const directIp = hostname.startsWith("[")
+    ? isTailnetHost(hostname)
+    : /^[0-9.]+$/.test(hostname) && isSharedAddressSpaceHost(hostname);
+  if (
+    browserBootstrapAttempted ||
+    window.desktopBridge !== undefined ||
+    (pathname !== "/" && pathname !== "/pair") ||
+    !directIp ||
+    readPrimaryEnvironmentTarget()?.source !== "window-origin"
+  ) {
+    return false;
+  }
+
+  browserBootstrapAttempted = true;
+  try {
+    await runPrimaryHttp(
+      PrimaryEnvironmentHttpClient.pipe(
+        Effect.flatMap((client) => client.tailscale.browserSession({ payload: {} })),
+      ),
+    );
+    return (await fetchSessionState()).authenticated;
+  } catch (error) {
+    if (
+      isEnvironmentHttpCommonError(error) &&
+      error._tag === "EnvironmentTailscaleApprovalPendingError"
+    ) {
+      const m = await getMessages();
+      pendingApprovalMessage = m(
+        msg`This device (${{ device: error.deviceName }}) is waiting for Tailscale approval on the host.`,
+      );
+    }
+    return false;
+  }
+}
+
 async function bootstrapServerAuth(urlCredential: string | null): Promise<ServerAuthGateState> {
   const currentSession = await fetchSessionState();
   if (currentSession.authenticated && !urlCredential) {
@@ -330,9 +374,11 @@ async function bootstrapServerAuth(urlCredential: string | null): Promise<Server
 
   const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();
   if (!bootstrapCredential) {
+    if (await tryTailscaleBrowserSession()) return { status: "authenticated" };
     return {
       status: "requires-auth",
       auth: currentSession.auth,
+      ...(pendingApprovalMessage ? { errorMessage: pendingApprovalMessage } : {}),
     };
   }
 
@@ -368,10 +414,16 @@ export async function submitServerAuthCredential(credential: string): Promise<vo
 }
 
 export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGateState> {
+  const urlCredential = peekPairingTokenFromUrl();
+  if (urlCredential) {
+    // Stripping an explicit token can synchronously re-enter the gate, even on the root route.
+    browserBootstrapAttempted = true;
+    pendingApprovalMessage = undefined;
+  }
   // Preserve explicit grant replacement across the auth-gate reload triggered by token removal.
   if (window.location.pathname.replace(/\/+$/, "") !== "/pair") {
     explicitPairingRequested = false;
-  } else if (peekPairingTokenFromUrl()) {
+  } else if (urlCredential) {
     explicitPairingRequested = true;
   }
   if (explicitPairingRequested) {
@@ -379,7 +431,7 @@ export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGat
     return { status: "requires-auth", auth: currentSession.auth };
   }
 
-  const urlCredential = takePairingTokenFromUrl();
+  if (urlCredential) stripPairingTokenFromUrl();
   const previousPromise = bootstrapPromise;
   if (urlCredential) {
     resolvedAuthenticatedGateState = null;
@@ -420,4 +472,6 @@ export function __resetServerAuthBootstrapForTests() {
   bootstrapPromise = null;
   resolvedAuthenticatedGateState = null;
   explicitPairingRequested = false;
+  browserBootstrapAttempted = false;
+  pendingApprovalMessage = undefined;
 }

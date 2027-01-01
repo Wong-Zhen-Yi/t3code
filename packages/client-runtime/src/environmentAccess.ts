@@ -449,6 +449,7 @@ export function selectPairingEndpoint(
     }
   }
   return (
+    availableEndpoints.find((endpoint) => endpoint.provider.id === "tailscale") ??
     availableEndpoints.find((endpoint) => endpoint.isDefault) ??
     availableEndpoints.find((endpoint) => endpoint.reachability !== "loopback") ??
     availableEndpoints.find((endpoint) => endpoint.compatibility.hostedHttpsApp === "compatible") ??
@@ -585,8 +586,11 @@ export function selectPairingShareOption<
   return (
     (selectedId !== null ? options.find((option) => option.id === selectedId) : undefined) ??
     (defaultPreferenceKey !== null
-      ? options.find((option) => option.preferenceKey === defaultPreferenceKey)
+      ? options.find(
+          (option) => option.qrShareable && option.preferenceKey === defaultPreferenceKey,
+        )
       : undefined) ??
+    options.find((option) => option.qrShareable && option.preferenceKey.startsWith("tailscale:")) ??
     options.find((option) => option.qrShareable) ??
     options[0] ??
     null
@@ -634,6 +638,11 @@ export function connectedPairingEndpoints(
       kind === "tailnet" ? (parseUrl(httpBaseUrl)?.origin ?? []) : [],
     ),
   );
+  // A web client served by the host can pair directly on its own HTTPS origin.
+  const servedOrigin =
+    input.entry.target._tag === "PrimaryConnectionTarget"
+      ? parseUrl(input.entry.target.httpBaseUrl)?.origin
+      : undefined;
   const endpoints = new Map<string, AdvertisedEndpoint>();
   for (const { httpBaseUrl, relay } of candidates) {
     const url = parseUrl(httpBaseUrl);
@@ -644,10 +653,15 @@ export function connectedPairingEndpoints(
       createAdvertisedEndpoint({
         id: `connected:${url.origin}`,
         label: relay ? T3_CONNECT_NAME : addressLabelText(kind, httpBaseUrl, resolve),
-        provider: { id: "connected", label: "connected", kind: "core", isAddon: false },
+        provider:
+          kind === "tailnet"
+            ? { id: "tailscale", label: "Tailscale", kind: "private-network", isAddon: false }
+            : { id: "connected", label: "connected", kind: "core", isAddon: false },
         httpBaseUrl,
         reachability: kind === "tailnet" || kind === "vpn" ? "private-network" : kind,
-        ...(url.protocol === "https:" ? { hostedHttpsCompatibility: "compatible" as const } : {}),
+        ...(url.protocol === "https:" && url.origin !== servedOrigin
+          ? { hostedHttpsCompatibility: "compatible" as const }
+          : {}),
         source: "server",
       }),
     );

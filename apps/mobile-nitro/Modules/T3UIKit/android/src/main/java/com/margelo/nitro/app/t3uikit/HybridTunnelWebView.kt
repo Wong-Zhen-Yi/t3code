@@ -139,6 +139,7 @@ private class TunnelWebViewHost(context: Context) : FrameLayout(context) {
     }
     // Keep the themed pane visible while the tunnel connects, without recoloring unstyled pages.
     wv.visibility = INVISIBLE
+    wv.overScrollMode = OVER_SCROLL_NEVER
     wv.settings.javaScriptEnabled = true
     wv.settings.domStorageEnabled = true
     wv.webViewClient = object : WebViewClient() {

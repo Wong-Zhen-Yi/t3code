@@ -4,7 +4,6 @@ import {
   endpointDefaultPreferenceKey,
   environmentAccessLists,
   isTailscaleHttpsEndpoint,
-  resolveCurrentOriginPairingUrl,
   selectPairingEndpoint,
 } from "@t3tools/client-runtime/environment-access";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -36,6 +35,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -48,6 +48,8 @@ import {
   resolveTailscaleServeBaseUrl,
 } from "./ConnectionsSettings.logic";
 import { useAccessEnvironment } from "./useAccessEnvironment";
+import { CREATE_LINK_TARGET } from "./accessEnvironments";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { ManagedByOrganization } from "../ManagedPolicy";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
@@ -109,6 +111,7 @@ import {
   readEnvironmentScope,
   useEnvironmentScope,
   useEnvironmentSessionState,
+  usePreparedConnection,
 } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import {
@@ -126,6 +129,7 @@ import {
   useEnvironment,
   useEnvironments,
   usePrimaryEnvironment,
+  useRelayEnvironmentDiscovery,
 } from "~/state/environments";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useSetEnvironmentPinned } from "~/hooks/useEnvironmentPin";
@@ -187,8 +191,6 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" | 
   );
 }
 
-/** Opens an environment's page with the dialog for a new pairing link. */
-const CREATE_LINK_TARGET = "create-pairing-link";
 /** Where the clients table was before it moved to the top. */
 const AUTHORIZED_CLIENTS_TARGET = "authorized-clients";
 const CLIENTS_FALLBACKS = {
@@ -728,25 +730,34 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   const defaultDesktopAdvertisedEndpointKey = defaultDesktopAdvertisedEndpoint
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;
-  // With T3 Connect on, this machine's server listens on its network addresses even when the
-  // desktop's network access is off, so the desktop has none to offer while the server reports them.
+  const prepared = Option.getOrNull(usePreparedConnection(accessEnvironmentId));
+  const relayDiscovery = useRelayEnvironmentDiscovery();
+  // Remote hosts own their addresses. On desktop, Tailscale can also open private listeners
+  // while the app's general network access is off.
   const usesReportedAddresses =
-    isPrimaryAccess &&
-    visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
-    !desktopServerExposureState?.endpointUrl &&
-    resolveCurrentOriginPairingUrl("", window.location.href) === null;
+    !isPrimaryAccess ||
+    (visibleDesktopAdvertisedEndpoints.every((endpoint) => endpoint.status === "unavailable") &&
+      !desktopServerExposureState?.endpointUrl);
   const pairingEndpoints =
     usesReportedAddresses && accessEnvironment
       ? connectedPairingEndpoints(
           {
             entry: accessEnvironment.entry,
             directEndpoints: accessEnvironment.serverConfig?.directEndpoints,
-            prepared: null,
-            connectHttpBaseUrl: undefined,
+            prepared,
+            connectHttpBaseUrl: relayDiscovery.environments.get(accessEnvironment.environmentId)
+              ?.environment.endpoint.httpBaseUrl,
           },
           m,
         )
       : visibleDesktopAdvertisedEndpoints;
+  const canEnableNetworkAccess =
+    canManageLocalBackend &&
+    desktopServerExposureState?.mode === "local-only" &&
+    remoteClientsDenial === undefined &&
+    !pairingEndpoints.some(
+      (endpoint) => endpoint.status !== "unavailable" && endpoint.reachability !== "loopback",
+    );
   const handleSetDefaultAdvertisedEndpoint = (endpoint: AdvertisedEndpoint) => {
     setDefaultAdvertisedEndpointKey(endpointDefaultPreferenceKey(endpoint));
   };
@@ -1157,9 +1168,20 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             createLink: canWriteAccess ? (
               <CreatePairingLink
                 environmentId={accessEnvironmentId}
+                environmentLabel={
+                  accessEnvironment
+                    ? settingsScopeEnvironmentLabel(accessEnvironment, environments)
+                    : accessEnvironmentId
+                }
                 initiallyOpen={createsLink}
                 delegatableScopes={delegatableScopes(accessSessionState.data)}
                 onPairingLinkCreated={handlePairingLinkCreated}
+                {...(canEnableNetworkAccess
+                  ? {
+                      onEnableNetworkAccess: () =>
+                        setPendingDesktopServerExposureMode("network-accessible"),
+                    }
+                  : {})}
               />
             ) : null,
             sharing: {
@@ -1168,10 +1190,8 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               servedByEnvironment: isPrimaryAccess,
               endpointUrl: desktopServerExposureState?.endpointUrl,
               endpoints: pairingEndpoints,
-              defaultEndpointKey: defaultDesktopAdvertisedEndpointKey,
-              canEnableNetworkAccess:
-                desktopServerExposureState?.mode === "local-only" &&
-                remoteClientsDenial === undefined,
+              defaultEndpointKey: isPrimaryAccess ? defaultAdvertisedEndpointKey : null,
+              canEnableNetworkAccess,
             },
           })}
           {canReadAccess &&

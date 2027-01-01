@@ -243,6 +243,7 @@ function settingsSections(input: {
           title: m(msg("Environments")),
           detail: String(input.environmentCount),
           terms: [
+            msg("Pair a device"),
             msg({ context: "settings search keyword" })`servers`,
             msg({ context: "settings search keyword" })`connections`,
             msg({ context: "settings search keyword" })`pair`,

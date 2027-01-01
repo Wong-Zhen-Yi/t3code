@@ -147,7 +147,7 @@
         "fingerprint.config.js",
         "metro.config.js!",
         "plugins/*.cjs",
-        "scripts/generate-device-stream.mts",
+        "scripts/generate-preview-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
       ],

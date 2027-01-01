@@ -283,7 +283,7 @@ describe("Spec: Authenticated Environment HTTP Requests", () => {
           status: 404,
           body: { message: "Not Found" },
         }),
-        HttpAuth.fetch(host, "device-hub", { hubBasePath: "/api/preview-stream" }),
+        HttpAuth.fetch(host, "preview-media", { basePath: "/api/preview-stream" }),
         HttpAuth.expectSuccess({ query: { wsTicket: "ws-ticket-1" } }, { match: true }),
         HttpAuth.expectLastCall({
           urls: [

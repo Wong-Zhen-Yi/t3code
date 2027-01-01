@@ -69,3 +69,35 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..1fac4b40c9f376a4f6d6b7fa60e4d247
      @Override
      protected void onSizeChanged(int w, int h, int ow, int oh) {
          super.onSizeChanged(w, h, ow, oh);
+diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
+--- a/apple/RNCWebViewImpl.m
++++ b/apple/RNCWebViewImpl.m
+@@ -547,5 +547,6 @@
+     _webView.scrollView.pagingEnabled = _pagingEnabled;
+     //For UIRefreshControl to work correctly, the bounces should always be true
+     _webView.scrollView.bounces = _pullToRefreshEnabled || _bounces;
++    _webView.scrollView.bouncesZoom = NO;
+     _webView.scrollView.showsHorizontalScrollIndicator = _showsHorizontalScrollIndicator;
+     _webView.scrollView.showsVerticalScrollIndicator = _showsVerticalScrollIndicator;
+diff --git a/src/WebView.android.tsx b/src/WebView.android.tsx
+--- a/src/WebView.android.tsx
++++ b/src/WebView.android.tsx
+@@ -62,6 +62,6 @@
+   (
+     {
+-      overScrollMode = 'always',
++      overScrollMode = 'never',
+       javaScriptEnabled = true,
+       thirdPartyCookiesEnabled = true,
+       scalesPageToFit = true,
+diff --git a/src/WebView.ios.tsx b/src/WebView.ios.tsx
+--- a/src/WebView.ios.tsx
++++ b/src/WebView.ios.tsx
+@@ -199,6 +199,7 @@
+       <NativeWebView
+         key="webViewKey"
+         {...otherProps}
++        bounces={false}
+         fraudulentWebsiteWarningEnabled={fraudulentWebsiteWarningEnabled}
+         javaScriptEnabled={javaScriptEnabled}
+         cacheEnabled={cacheEnabled}

@@ -3,6 +3,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { readEnvironmentScope } from "../../state/session";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import {
+  filePreviewKind,
+  isHostedFilePreview,
   isWorkspaceBrowserPreviewPath,
   isWorkspaceImagePreviewPath,
 } from "@t3tools/shared/filePreview";
@@ -35,7 +37,8 @@ export function preloadWorkspaceFileContents(input: {
     !readEnvironmentScope(input.environmentId, AuthFilesystemReadScope) ||
     isWorkspaceBrowserPreviewPath(input.relativePath) ||
     isWorkspaceImagePreviewPath(input.relativePath) ||
-    isVideoPreviewFile(input.relativePath)
+    isVideoPreviewFile(input.relativePath) ||
+    isHostedFilePreview(filePreviewKind({ name: input.relativePath }))
   ) {
     return;
   }

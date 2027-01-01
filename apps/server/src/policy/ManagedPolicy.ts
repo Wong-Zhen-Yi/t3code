@@ -79,16 +79,35 @@ export function deniedBy(
 
 /**
  * Settings since removed. A policy that locked one off still applies: links and the MCP gateway
- * become limits, and Simlock pools a locked empty list.
+ * become limits.
  */
 const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
   const {
     linkedEnvironmentsEnabled: links,
     mcpGatewayEnabled: gateway,
-    simlockDeviceHostsEnabled: simlock,
+    deviceHosts,
+    easDeviceHosts,
+    simlockDeviceHosts,
+    simlockDeviceHostsEnabled,
+    deviceOnboardingCompleted,
+    enableAgentDeviceAccess: oldAgentAccess,
+    enableDeviceSupport: oldDeviceSupport,
     ...settings
   } = document.settings ?? {};
-  if (links === undefined && gateway === undefined && simlock === undefined) return document;
+  if (
+    [
+      links,
+      gateway,
+      deviceHosts,
+      easDeviceHosts,
+      simlockDeviceHosts,
+      simlockDeviceHostsEnabled,
+      deviceOnboardingCompleted,
+      oldAgentAccess,
+      oldDeviceSupport,
+    ].every((value) => value === undefined)
+  )
+    return document;
   const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
   const limits = {
     ...(lockedOff(links) ? { linkedEnvironments: false } : {}),
@@ -99,7 +118,9 @@ const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocu
     ...document,
     settings: {
       ...settings,
-      ...(lockedOff(simlock) ? { simlockDeviceHosts: { value: [], locked: true } } : {}),
+      ...(lockedOff(oldAgentAccess) || lockedOff(oldDeviceSupport)
+        ? { enableAgentDeviceSimulatorAccess: { value: false, locked: true } }
+        : {}),
     },
     ...(Object.keys(limits).length === 0 ? {} : { limits }),
   };

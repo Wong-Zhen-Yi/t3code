@@ -80,6 +80,7 @@ class T3SecretInputView(context: Context, appContext: AppContext) : ExpoView(con
 
   init {
     input.background = null
+    input.overScrollMode = OVER_SCROLL_NEVER
     input.setPadding(0, 0, 0, 0)
     input.gravity = Gravity.CENTER_VERTICAL or Gravity.START
     // The autofill APIs arrive with API 26; minSdk is 24.

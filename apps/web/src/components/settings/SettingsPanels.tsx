@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
+import { LaunchOnStartupSetting } from "./LaunchOnStartupSetting";
 import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -891,6 +892,11 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      {isElectron && window.desktopBridge?.launchOnStartup ? (
+        <SettingsSection {...subsection("desktop-app")}>
+          <LaunchOnStartupSetting bridge={window.desktopBridge.launchOnStartup} />
+        </SettingsSection>
+      ) : null}
       <SettingsSection {...subsection("notifications")}>
         <NotificationSettings />
         <SettingsRow

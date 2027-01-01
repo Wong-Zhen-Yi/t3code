@@ -25,6 +25,7 @@ final class TerminalTextSelectionViewController: UIViewController {
       barButtonSystemItem: .done, target: self, action: #selector(close))
 
     let textView = UITextView()
+    textView.bounces = false
     textView.text = text
     textView.font = font
     textView.textColor = .label

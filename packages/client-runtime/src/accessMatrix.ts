@@ -76,6 +76,46 @@ interface AccessReads {
   }) => Atom.Atom<AsyncResult.AsyncResult<AuthAccessStreamEvent, unknown>>;
 }
 
+function pairingAccess(
+  presentation: EnvironmentPresentation,
+  result: AsyncResult.AsyncResult<AuthSessionState, unknown> | null,
+) {
+  const session =
+    result === null || result._tag === "Failure" ? null : AsyncResult.getOrElse(result, () => null);
+  const canWrite = session !== null && sessionGrantsScope(session, AuthAccessWriteScope);
+  return {
+    session,
+    canWrite,
+    canCreateLink:
+      canWrite &&
+      managedCapabilityDenial(presentation.serverConfig?.managedPolicy, "remoteClients") ===
+        undefined,
+  };
+}
+
+/** A pairing shortcut needs only our own grants, without subscribing to every host's client list. */
+export function createPairingEnvironmentsAtom(
+  input: Pick<AccessReads, "sessionStateAtom"> & {
+    readonly presentationsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentPresentation>>;
+  },
+): Atom.Atom<ReadonlyArray<Pick<AccessEnvironment, "environmentId" | "label" | "machine">>> {
+  return Atom.make((get) =>
+    [...get(input.presentationsAtom)].flatMap(([environmentId, presentation]) => {
+      if (!presentation.entry.enabled || presentation.connection.phase !== "connected") return [];
+      if (!pairingAccess(presentation, get(input.sessionStateAtom(environmentId))).canCreateLink) {
+        return [];
+      }
+      return [
+        {
+          environmentId,
+          label: presentation.entry.target.label,
+          machine: resolveEnvironmentMachineKind(presentation.serverConfig),
+        },
+      ];
+    }),
+  ).pipe(Atom.withLabel("pairing-environments"));
+}
+
 /** Repeats the read behind an environment's "failed": this client's session check, or the list. */
 export function refreshAccessEnvironment(
   registry: AtomRegistry.AtomRegistry,
@@ -109,12 +149,8 @@ export function createAccessEnvironmentsAtom(
       const online = presentation.connection.phase === "connected";
       const config = presentation.serverConfig;
       const sessionResult = online ? get(input.sessionStateAtom(environmentId)) : null;
-      const session =
-        sessionResult === null || sessionResult._tag === "Failure"
-          ? null
-          : AsyncResult.getOrElse(sessionResult, () => null);
+      const { session, canWrite, canCreateLink } = pairingAccess(presentation, sessionResult);
       const canRead = session !== null && sessionGrantsScope(session, AuthAccessReadScope);
-      const canWrite = session !== null && sessionGrantsScope(session, AuthAccessWriteScope);
       const changes = canRead ? get(input.accessChanges({ environmentId, input: null })) : null;
       const lists = canRead ? get(listsAtom(environmentId)) : null;
       const failed =
@@ -141,8 +177,7 @@ export function createAccessEnvironmentsAtom(
         failure: failed === null ? null : { error: Cause.squash(failed.cause) },
         retrying: failed?.waiting ?? false,
         canWrite,
-        canCreateLink:
-          canWrite && managedCapabilityDenial(config?.managedPolicy, "remoteClients") === undefined,
+        canCreateLink,
         lists,
         approvalRequired: config?.settings.requireConnectDeviceApproval,
         scopes:

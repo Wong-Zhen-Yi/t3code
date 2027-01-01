@@ -14,6 +14,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
@@ -494,7 +495,11 @@ it("checks an agent again once its install command finishes in the setup termina
   expect(state.closeTerminal).not.toHaveBeenCalled();
 });
 
-it("passes vertical scrolling over the import list on to the Welcome page", async () => {
+it("stops sideways bounce on phones while passing vertical scrolling to the Welcome page", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
   using _now = setup();
   await using _screen = await mountWelcome();
   const review = [...document.querySelectorAll("button")].find((element) =>
@@ -505,5 +510,10 @@ it("passes vertical scrolling over the import list on to the Welcome page", asyn
 
   const list = document.querySelector("fieldset [data-slot=scroll-area-viewport]");
   if (!(list instanceof HTMLElement)) throw new Error("Missing import list");
+  await page.viewport(390, 844);
+  expect(getComputedStyle(list).overscrollBehaviorX).toBe("none");
+  expect(getComputedStyle(list).overscrollBehaviorY).toBe("auto");
+  await page.viewport(1280, 800);
+  expect(getComputedStyle(list).overscrollBehaviorX).toBe("contain");
   expect(getComputedStyle(list).overscrollBehaviorY).toBe("auto");
 });

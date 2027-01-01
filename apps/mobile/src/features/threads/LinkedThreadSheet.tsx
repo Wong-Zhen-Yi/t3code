@@ -25,12 +25,13 @@ import { markdownWithCodexArtifactTemplateNames } from "@t3tools/shared/codexArt
 import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import type * as React from "react";
-import { AppState, Pressable, ScrollView, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useEnvironments } from "../../state/environments";
@@ -467,6 +468,15 @@ export function LinkedThreadView(props: {
           contentContainerClassName="gap-3 px-5 pb-3 pt-3"
           // An earlier page lands above what is being read without moving it.
           maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          refreshControl={
+            Platform.OS === "ios" ? (
+              <RefreshControl
+                enabled={historyHasMore}
+                refreshing={false}
+                onRefresh={() => dispatchHistoryAutoLoad("intent-up")}
+              />
+            ) : undefined
+          }
           scrollEventThrottle={16}
           onLayout={({ nativeEvent }) => {
             scrollMetricsRef.current = {
@@ -504,13 +514,7 @@ export function LinkedThreadView(props: {
               atEnd.current =
                 contentSize.height + bottomInset - layoutMeasurement.height - contentOffset.y < 80;
             }
-            if (view?.thread.historyCursor == null && historyAutoLoadRef.current.phase === "idle") {
-              return;
-            }
-            dispatchHistoryAutoLoad(
-              isDraggingRef.current && scrollOffset < -1 ? "intent-up" : "scroll",
-              metrics,
-            );
+            dispatchHistoryAutoLoad("scroll", metrics);
           }}
           onContentSizeChange={(_contentWidth, contentHeight) => {
             scrollMetricsRef.current = {

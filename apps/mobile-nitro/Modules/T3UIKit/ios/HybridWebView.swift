@@ -156,6 +156,8 @@ final class WebHostView: UIView, WKNavigationDelegate, WKUIDelegate {
     webView.isOpaque = false
     webView.backgroundColor = .clear
     webView.scrollView.backgroundColor = .clear
+    webView.scrollView.bounces = false
+    webView.scrollView.bouncesZoom = false
     webView.scrollView.isScrollEnabled = scrollEnabled
     webView.allowsLinkPreview = false
     webView.navigationDelegate = self
@@ -168,7 +170,6 @@ final class WebHostView: UIView, WKNavigationDelegate, WKUIDelegate {
 
   private func applyScrollStyle() {
     guard let scrollView = webView?.scrollView else { return }
-    scrollView.bounces = !nested
     scrollView.showsVerticalScrollIndicator = !nested
     scrollView.showsHorizontalScrollIndicator = !nested
     scrollView.contentInsetAdjustmentBehavior = nested ? .never : .automatic

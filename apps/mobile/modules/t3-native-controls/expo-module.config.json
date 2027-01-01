@@ -4,6 +4,7 @@
     "modules": ["T3NativeControlsModule", "T3KeyboardCommandsModule"],
     "appDelegateSubscribers": [
       "T3WorkspaceOrientationSubscriber",
+      "T3ScrollDefaultsSubscriber",
       "T3MenuDismissTouchGateSubscriber",
       "T3BackgroundGraceSubscriber"
     ]

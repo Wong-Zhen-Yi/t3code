@@ -1,5 +1,6 @@
 import {
   createAccessEnvironmentsAtom,
+  createPairingEnvironmentsAtom,
   refreshAccessEnvironment,
 } from "@t3tools/client-runtime/access-matrix";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -13,6 +14,13 @@ const accessReads = {
   sessionStateAtom: environmentSession.sessionStateAtom,
   accessChanges: authEnvironment.accessChanges,
 };
+
+export const CREATE_LINK_TARGET = "create-pairing-link";
+
+export const pairingEnvironmentsAtom = createPairingEnvironmentsAtom({
+  presentationsAtom: environmentPresentations.presentationsAtom,
+  sessionStateAtom: environmentSession.sessionStateAtom,
+});
 
 /** Who can reach each environment this client knows, for every part of Sharing & access. */
 export const accessEnvironmentsAtom = createAccessEnvironmentsAtom({

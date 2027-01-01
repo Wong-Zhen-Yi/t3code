@@ -1,3 +1,4 @@
+import * as DeviceSimulator from "../deviceSimulator/DeviceSimulator.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -24,7 +25,6 @@ import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
-import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
 import * as HomeWidgets from "../homeWidgets.ts";
@@ -233,7 +233,7 @@ const layerVcs = Layer.mergeAll(
   ServerBrowser.layer,
   GitVcsDriver.layer,
   VcsDriverRegistry.layer,
-  Layer.effect(DeviceService.DeviceService, DeviceService.makeWithHosts(new Map())),
+  DeviceSimulator.layer,
   Layer.effect(
     TerminalManager.TerminalManager,
     Effect.flatMap(ServerConfig.ServerConfig, (config) =>

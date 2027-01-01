@@ -41,6 +41,8 @@ final class T3TunnelWebView: ExpoView, WKNavigationDelegate {
     let webView = WKWebView(frame: bounds, configuration: configuration)
     webView.navigationDelegate = self
     webView.allowsBackForwardNavigationGestures = true
+    webView.scrollView.bounces = false
+    webView.scrollView.bouncesZoom = false
     // The page scrolls under the browser bar, like Safari; `topInset` keeps its top clear.
     webView.scrollView.contentInsetAdjustmentBehavior = .never
     webView.isOpaque = false

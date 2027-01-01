@@ -918,6 +918,13 @@ const SETTINGS_ROWS = [
     scope: "project-defaults",
   },
   {
+    id: "launch-on-startup",
+    title: msg("Launch on startup"),
+    to: "/settings/general",
+    searchTerms: [msg("open at login sign in automatically autostart boot")],
+    desktopOnly: true,
+  },
+  {
     id: "thread-notifications",
     title: msg("Thread notifications"),
     to: "/settings/general",
@@ -1420,35 +1427,12 @@ const SETTINGS_ROWS = [
     ],
   },
   {
-    id: "device-sources",
-    title: msg("Device sources"),
-    to: "/settings/devices",
-    searchTerms: [
-      msg(
-        "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
-      ),
-    ],
-  },
-  {
     id: "agent-device-access",
-    title: msg("Agents can use devices"),
+    title: msg("Agents can use device previews"),
     to: "/settings/devices",
     targetId: "devices",
-    searchTerms: [msg("allow simulator emulator ios android drive tools sessions")],
-  },
-  {
-    id: "device-hub",
-    title: msg("Use devices"),
-    to: "/settings/devices",
-    targetId: "devices",
-    searchTerms: [msg("device hub simulator emulator ios android install start version")],
-  },
-  {
-    id: "device-platform-support",
-    title: msg("Local simulators"),
-    to: "/settings/devices",
-    targetId: "device-sources",
-    searchTerms: [msg("simulator support xcode android studio sdk avd runtime")],
+    scope: "project-defaults",
+    searchTerms: [msg("allow iPhone WebKit website preview tools")],
   },
   {
     id: "browser-profiles",
@@ -1671,6 +1655,13 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
   },
   {
+    id: "pair-device",
+    title: msg("Pair a device"),
+    to: "/settings/access",
+    targetId: "all-clients",
+    searchTerms: [msg("Create pairing link"), msg("QR code"), msg("Tailscale")],
+  },
+  {
     id: "environment-icon",
     title: msg("Environment icon"),
     to: "/settings/access",
@@ -1841,6 +1832,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_ROWS)[number]["id"];
 
 // Panels take their section headings from here, so search finds each row by the heading shown above it.
 const SETTINGS_SUBSECTIONS = {
+  "desktop-app": { title: msg("Desktop app"), rows: ["launch-on-startup"] },
   notifications: {
     title: msg("Notifications"),
     rows: [
@@ -1964,10 +1956,6 @@ const SETTINGS_SUBSECTIONS = {
   "providers-advanced": {
     title: msg("Advanced"),
     rows: ["provider-auto-update", "provider-health-check-interval", "compact-idle-threads"],
-  },
-  "device-sources": {
-    title: msg("Device sources"),
-    rows: ["device-sources", "device-platform-support"],
   },
   appearance: { title: msg("Colors & themes"), rows: ["color-scheme", "theme"] },
   "appearance-interface": {
@@ -2246,6 +2234,7 @@ export function settingsForThisPlatform(
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
+      (item.id !== "launch-on-startup" || !!window.desktopBridge?.launchOnStartup) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.nonMacOnly || !isMacPlatform(platform)) &&

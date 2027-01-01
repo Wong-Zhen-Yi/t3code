@@ -1998,6 +1998,26 @@ html.electron {
   overscroll-behavior-y: contain;
 }
 
+/* On mobile, stop bounce where a scroll chain ends. Nested content (e.g. a table inside
+   a message) must still pass gestures through to the page on its uncontained axis. */
+@media (max-width: 767px), (pointer: coarse) {
+  html:not(.electron, [data-pinch-zoomed]) {
+    /* The model picker and the hosted preview set containment inline. */
+    &,
+    & [data-preview-viewport] {
+      overscroll-behavior: none !important;
+    }
+
+    & :is(.overscroll-contain, .overscroll-x-contain) {
+      overscroll-behavior-x: none;
+    }
+
+    & :is(.overscroll-contain, .overscroll-y-contain):not(.overscroll-y-auto) {
+      overscroll-behavior-y: none;
+    }
+  }
+}
+
 body {
   height: 100%;
   overflow: hidden;
